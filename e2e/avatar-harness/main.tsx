@@ -8,6 +8,7 @@ import { PRESETS } from '@/features/avatar/look/presets';
 import { normalizeHairTune } from '@/features/avatar/look/hair';
 import type { AnchorK } from '@/features/avatar/look/hairAcc';
 import { liveHairMotion } from '@/features/avatar/render/hairMotion';
+import { BODIES, HEADS, type HeadP } from '@/features/avatar/look/face';
 (window as unknown as { __hairMotion: () => number[] }).__hairMotion = liveHairMotion;
 
 /**
@@ -15,6 +16,10 @@ import { liveHairMotion } from '@/features/avatar/render/hairMotion';
  *   ?slot=hair&from=0&n=12   → n variants of one slot on the default look
  *   ?random=12&seed=3        → random full looks
  *   ?frame=head|full|upper|feet
+ * Face structure review (sumanova-us-111):
+ *   &hp={"cheekbone":1,"jawAngle":0.8}   override HeadP fields of every figure
+ *   &hps=<json>|<json>|…                 one override per figure (cycled)
+ *   &fem=0|1                             force the body femininity (&fems=0,1,… per figure)
  */
 const q = new URLSearchParams(location.search);
 if (q.get('presetImages')) void import('./dupes').then((m) => m.presetImages());
@@ -50,6 +55,21 @@ if (q.get('presets')) {
     const tune = tunes ? tunes[looks.length % tunes.length] : q.get('htune');
     if (tune) l.hair = normalizeHairTune(JSON.parse(tune));
     if (q.get('skin')) l.skin = '#' + q.get('skin');
+    // face structure review: harness-only variants appended after the catalogue (ids ≥ 100)
+    const hps = q.get('hps')?.split('|');
+    const hp = hps ? hps[looks.length % hps.length] : q.get('hp');
+    if (hp) {
+      const base = HEADS[l.pick.head ?? 0];
+      (HEADS as unknown as { id: number; name: string; family: string; p: HeadP }[]).push({ ...base, id: HEADS.length, name: `${base.name} *`, p: { ...base.p, ...JSON.parse(hp) } });
+      l.pick.head = HEADS.length - 1;
+    }
+    const fems = q.get('fems')?.split(',');
+    const fem = fems ? fems[looks.length % fems.length] : q.get('fem');
+    if (fem != null) {
+      const base = BODIES[l.pick.body ?? 0];
+      (BODIES as unknown as { id: number; name: string; family: string; p: object }[]).push({ ...base, id: BODIES.length, name: `${base.name} *`, p: { ...base.p, fem: +fem } });
+      l.pick.body = BODIES.length - 1;
+    }
     if (q.get('hc')) l.color.hair = l.color.brows = '#' + q.get('hc');
     // salon colours (sumanova-us-110): &hmid / &htip / &hhi
     if (q.get('hmid')) l.color.hairMid = '#' + q.get('hmid');

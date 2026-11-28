@@ -54,10 +54,13 @@ describe('groom: curl patterns and new structures', () => {
   };
 
   it('old styles grow exactly as before (no pattern field)', () => {
-    // hashes taken from the groom before sumanova-us-109
+    // hashes taken from the groom before sumanova-us-109 (on the plain head surface: the bone
+    // structure of sumanova-us-111 moves the scalp, which is not what this guards)
+    const plain = { ...h } as Record<string, unknown>;
+    for (const k of ['browRidge', 'cheekbone', 'cheekHeight', 'temple', 'underCheek', 'jawAngle', 'chinPad', 'chinWidth', 'chinCleft', 'smileFold', 'fem']) delete plain[k];
     const want: [number, number, string][] = [[0, 17539, '6f7f4b1f9c88'], [36, 151987, 'df2a612a8617'], [78, 92455, '18560db87e92']];
     for (const [id, n, hash] of want) {
-      const pos = groomHair(h, strip(id), 3, false).strands!.getAttribute('position').array as Float32Array;
+      const pos = groomHair(plain as never, strip(id), 3, false).strands!.getAttribute('position').array as Float32Array;
       expect(pos.length / 3).toBe(n);
       expect(createHash('md5').update(Buffer.from(pos.buffer)).digest('hex').slice(0, 12)).toBe(hash);
     }

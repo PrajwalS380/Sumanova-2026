@@ -25,6 +25,9 @@ function holes(g: THREE.BufferGeometry) {
   return open;
 }
 
+const BONE1 = { browRidge: 1, cheekbone: 1, cheekHeight: 1, temple: 1, underCheek: 1, jawAngle: 1, chinPad: 1, chinWidth: 1, chinCleft: 1, smileFold: 1 };
+const BONE0 = { browRidge: 0, cheekbone: 0, cheekHeight: 0, temple: 0, underCheek: 0, jawAngle: 0, chinPad: 0, chinWidth: 0, chinCleft: 0, smileFold: 0 };
+
 describe('sculpted meshes are watertight (no see-through holes)', () => {
   const bp = BODIES[22].p;
   const h = headFromParams(HEADS[0].p, 0);
@@ -48,6 +51,11 @@ describe('sculpted meshes are watertight (no see-through holes)', () => {
     ['scalp layer: bubble ponytail', () => groomHair(h, HAIRSTYLES[hairId('Bubble ponytail')].p, 1, false).base!],
     ['decoration: gajra buds', () => groomHair(h, HAIRSTYLES[hairId('Jooda with gajra')].p, 1, false).decoW!],
     ['head with nose + ears', () => headGeometry(h, NOSES[0].p, EARS[0].p)],
+    // sumanova-us-111: bone structure at its extremes
+    ['head, every bone param = 1 (masculine)', () => headGeometry(headFromParams({ ...HEADS[22].p, ...BONE1 }, 0, 0), NOSES[0].p, EARS[0].p)],
+    ['head, every bone param = 1, pointed chin (feminine)', () => headGeometry(headFromParams({ ...HEADS[52].p, ...BONE1, chinWidth: -1, cheekHeight: -1 }, 0, 1), NOSES[40].p, EARS[40].p)],
+    ['head, every bone param = 0', () => headGeometry(headFromParams({ ...HEADS[0].p, ...BONE0 }, 0, 0), NOSES[0].p, EARS[0].p)],
+    ['scalp layer over the strongest bone structure: afro', () => groomHair(headFromParams({ ...HEADS[22].p, ...BONE1 }, 0, 0), HAIRSTYLES[hairId('Rounded afro')].p, 1, false).base!],
   ];
   for (const [name, make] of cases) it(name, () => expect(holes(make())).toBe(0));
 }, 120000);
