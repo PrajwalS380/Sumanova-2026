@@ -1,30 +1,195 @@
-SUMANOVA — AVATAR USER STORY (prompt-style)
-PART 2 — FACE SHAPE & BONE STRUCTURE
-Baseline: build-103
+SUMANOVA — AVATAR USER STORY (detailed prompt)
+PART 2 — FACE SHAPE & BONE STRUCTURE (4/5)
+Baseline: build-103 (code as of SUM-202601 @ 000113d: SCULPT_VERSION 108, snv-thumbs-v41)
+Build order (face): us-111 → us-112 → us-113 → us-114 → us-115.
+  Depends on (hard — build them first, do not re-create them here):
+    - us-111: `faceRelief` shared face surface (dimple dents and the smile-fold line follow
+      it) and the bone-structure params (age softens jawAngle / cheekbone through them).
+    - us-112: the `tune` record + `faceLayout()` (age offsets are applied as tune offsets,
+      sliders live in the same panel pattern).
+    - us-113: the `SkinLayers` system in the skin material (lines, dimple shading and age
+      spots are NEW LAYER KINDS added to it) and `pickSurfacePoint` (dimple placement).
+  Uses if present (soft — skip the hook if the story isn't built yet, note it in the commit):
+    - us-110 "Grey blend" (hair) — the age preset OFFERS grey through it, never its own grey.
+    - us-120 under-eye shape (puffy / flat / bags) — the age preset sets it; this story does
+      NOT add under-eye geometry of its own (only the under-eye tone from us-113).
+    - us-126 / us-128 lip params — senior preset thins lips slightly through them.
+    - us-181 facial rig — expression-reactive lines read `exprWeights` (step 4); us-181 later
+      becomes the source of those weights.
+  Not duplicated here: chin dimple = us-111 `chinCleft` (exposed by us-112); cheek fullness
+  = us-111/us-112; brow shape = us-119; makeup = us-115.
 
-sumanova-us-114 · FACE 4/5 · Age, dimples and character lines
-STORY:  As a user, I want dimples, smile lines, under-eye and age details, so my avatar can
-        look exactly my age and personality.
-TODAY:  No dimples, no age, no lines.
-PROMPT: Add a Cheeks/Character category: dimples (cheek / chin, depth), cheek apples, smile
-        lines, under-eye softness, forehead lines, crow's feet — as soft-shading decals and
-        tiny sculpt dents (inset). Add an Age choice (teen / young adult / adult / mature /
-        senior) that adjusts lines, jaw softness, brow thickness and offers grey-blend hair.
-        Dimples deepen automatically with "happy" and "laughing".
-ACCEPT: - Dimples visible in the face thumbnail; senior preset clearly reads older but still cute.
-WIN:    Age-inclusive, characterful faces; Bitmoji keeps everyone the same age.
+=========================================================================================
+sumanova-us-114 · Age, dimples and character lines — faces with life in them
+=========================================================================================
 
-RULES (apply to this story):
+USER STORY
+  As a SUMANOVA user, I want my avatar to show my real age and the little things that make
+  my face mine — dimples that appear when I smile, laugh lines, crow's feet, forehead lines,
+  and the softer features of a parent or grandparent — so every age looks like a real,
+  lovable person, which Bitmoji (one ageless face for everyone) cannot do.
+
+WHY (what the app has today)
+  - Every avatar is the same age: no wrinkles, no smile lines, no age spots, no softening.
+  - No dimples of any kind; the smile never changes the cheeks except the open-smile
+    corner shading in render/Face.tsx (SmileShade).
+  - Grey hair exists only as a manual hair colour; there is no notion of an older face.
+  - The head mesh has no UVs, so lines can't be painted as textures — they must be layers
+    in the skin material (us-113's SkinLayers) and soft dents in the shared face surface
+    (us-111's faceRelief).
+
+-----------------------------------------------------------------------------------------
+PROMPT (paste this to Claude)
+-----------------------------------------------------------------------------------------
+Implement sumanova-us-114 in the SUMANOVA repo (branch SUM-202601). Read CLAUDE.md first and
+confirm us-111, us-112 and us-113 are built (their files/functions exist). Scope:
+render/skinLayers.ts (new layer kinds), render/Face.tsx (pass expression weights to the
+skin material), sculpt.ts faceRelief (dimple dents only), look/config.ts, a new
+look/age.ts (presets), editor/categories.ts, AvatarStudio.tsx (new panel), the harness,
+tests, i18n.
+
+1) DATA — look/config.ts
+   Add optional, normalised fields (old looks: undefined → nothing changes):
+     look.lines?: { forehead, frown, crow, smile, marionette, neck, ageSpots }   // 0 … 1 each
+     look.dimples?: { cheek: 'none' | 'left' | 'right' | 'both'; size: 0…1; depth: 0…1;
+                      height: −1…1 (position along the smile line) }
+     look.age?: { stage: 'teen' | 'young' | 'adult' | 'mature' | 'senior'; amount: 0…1 }
+   `age` records the chosen preset for the UI; the actual result is always the explicit
+   values (lines, dimples, tune offsets, us-120 under-eye, us-110 grey) so every value stays
+   editable after choosing an age.
+
+2) CHARACTER LINES — new SkinLayers kinds (render/skinLayers.ts)
+   Procedural, UV-free curves in head-local space (head mesh) / body space (neck), each a
+   soft darker line + tiny normal dip (fake depth in lighting), fading at both ends:
+     forehead   – 2–4 horizontal arcs above the brows (count/length by amount)
+     frown      – 1–2 short vertical lines between the brows (glabella)
+     crow       – 2–3 fanning lines at each outer eye corner
+     smile      – shading along us-111's smileFold curve (nose wing → mouth corner);
+                  depth = max(structure smileFold, lines.smile)
+     marionette – short lines from the mouth corners downward
+     neck       – 1–2 soft horizontal neck bands (body mesh near the head)
+     ageSpots   – a few soft light-brown spots on cheeks/temples/hands (density by amount)
+   Colour: a darker, slightly warmer/rosier version of the skin per depth/undertone (us-113
+   model) — never grey or black on deep skin. Lines must be subtle at 0.3 and clearly
+   visible at 1.0, and stay cartoon-friendly (soft, few, no realistic wrinkle textures).
+   Hair, brows, beard, glasses and makeup draw over them.
+
+3) DIMPLES
+   a. Geometry: a small inset dent in us-111's faceRelief at the chosen cheek position(s)
+      (on/near the smile line, height adjustable), radius by size, depth by depth (max
+      dz ≈ 0.004). It is part of the head job (key includes dimples) — the head is only
+      re-sculpted when dimple settings change.
+   b. Shading: a matching soft crescent shadow layer (SkinLayers kind 'dimple') whose
+      strength follows the smile: faint at rest, full when happy / laughing / winking /
+      blushing (exprWeights.smile, step 4). So dimples "appear" when smiling without
+      re-sculpting.
+   c. Placement: presets (left / right / both) and fine height; optional tap-to-place via
+      us-113 `pickSurfacePoint` constrained to the cheek region.
+
+4) EXPRESSION-REACTIVE DETAIL — render/Face.tsx → skin material
+   - Compute `exprWeights` = { smile, laugh, surprise, frown, squint } (0…1) from the current
+     Expression (table: happy → smile 0.7, squint 0.3; laughing → smile 1, laugh 1, squint
+     0.8; surprised → surprise 1; angry → frown 1; sad/crying → frown 0.5; sleeping →
+     squint 0.6; winking → smile 0.6, squint on one side), passed as uniforms.
+   - crow ← squint/laugh, forehead ← surprise, frown ← frown, smile line & dimples ← smile.
+     Lines at amount 0 stay invisible even when the expression would deepen them; a young
+     face (amount 0) still gets a faint crow/smile crease only while laughing (natural).
+   - Export the exprWeights interface so us-181 (facial rig) can later drive it with
+     continuous blendshape weights instead of this table.
+
+5) AGE PRESETS — new look/age.ts
+   One table maps stage × amount to explicit values:
+     teen    : all lines 0, dimples untouched, slightly softer jaw (tune jawAngle −0.15)
+     young   : lines 0–0.1 (crow/smile only on laughing)
+     adult   : forehead 0.2, crow 0.2, smile 0.25, neck 0.1
+     mature  : forehead 0.45, frown 0.3, crow 0.45, smile 0.5, marionette 0.2, neck 0.3,
+               ageSpots 0.15; jawAngle/cheekbone −0.15 (softening via us-112 tune);
+               us-120 under-eye 'puffy' light (if built)
+     senior  : forehead 0.7, frown 0.45, crow 0.7, smile 0.7, marionette 0.45, neck 0.55,
+               ageSpots 0.35; jaw/cheek softening −0.3; brow thickness −0.1 (us-119 param if
+               built, else skip); lips slightly thinner (us-126/128 if built); under-eye bags
+               (us-120 if built)
+   `amount` scales within the stage. Choosing a stage applies the values as ONE undoable
+   change and shows a chip "Add grey hair" (mature/senior) that sets us-110 Grey blend to
+   0.4 / 0.75 — only if the user taps it (hair colour is personal). Teen never makes the
+   avatar look like a child (no head/eye/body changes beyond the soft jaw).
+
+6) STUDIO UI — new "Age & character" category (Face & body tab)
+   - Age stage chips (Teen, Young adult, Adult, Mature, Senior) + amount slider.
+   - Lines: 7 sliders (Forehead, Frown, Crow's feet, Smile lines, Marionette, Neck, Age
+     spots) under a collapsible "Lines" group.
+   - Dimples: Cheek (None / Left / Right / Both), Size, Depth, Height, "Tap to place".
+   - Preview toggle "Smile to preview" that temporarily sets the expression to laughing so
+     dimples and crow's feet can be seen, then restores it.
+   - Labels translated in en, hi, kn, ta, te (tools/i18n TSV + build).
+
+7) SELFIE (optional, only if trivial)
+   selfie/analyze.ts may estimate a stage from visible lines/brow texture; if not reliable,
+   skip it — never guess age from a photo in a way the user can't see and change.
+
+8) HARNESS — e2e/avatar-harness/main.tsx
+   - Reuse existing params (&htune / &skin / &hc / &tune / &hp / &fem / &skinsel / &marks)
+     — add only what's missing: &lines=<json>, &dimples=<json>, &age=<stage>[,<amount>],
+     &expr already exists.
+   - Review sheets: (a) one face at the 5 stages × 2 skins (light, deep); (b) each line kind
+     at 0.3 / 0.7 / 1.0; (c) dimples left/right/both at rest vs laughing; (d) the 12 starter
+     characters as "senior" to judge appeal.
+
+9) CACHES
+   - Bump SCULPT_VERSION by one from its CURRENT value (was 108 when written) — dimples
+     enter the head job.
+   - Bump the snv-thumbs-vN store by one from its CURRENT value (was v41) if face thumbnails
+     change (they should not when nothing is set — see A1). Never reuse a number.
+   - Starter pictures must be pixel-identical (none uses the new fields).
+
+-----------------------------------------------------------------------------------------
+ACCEPTANCE CRITERIA (attach sheets)
+-----------------------------------------------------------------------------------------
+ A1 Nothing set = nothing changes: old looks and the 12 starters render pixel-identical.
+ A2 Ages: the 5 stages are clearly distinguishable in the 160 px face thumbnail on light
+    and deep skin; mature/senior look warm and lovable, not scary or realistic-gritty
+    (owner sign-off); teen does not look like a child.
+ A3 Lines: every kind visible at 1.0, subtle at 0.3, follows the skin under expressions,
+    never shows through hair/brows/beard/glasses/makeup, colours right on deep skin.
+ A4 Dimples: visible as a soft dent at rest and clearly when laughing/happy; left/right/
+    both and height work; no hole or crease artefact in the head mesh (watertight test).
+ A5 Expression reactivity: crow's feet deepen when laughing, forehead lines when
+    surprised, frown lines when angry — and only by the user's amounts.
+ A6 Every preset value stays editable; choosing a stage is one undo step; "Add grey hair"
+    only acts on tap (and is hidden if us-110 is not built).
+ A7 Performance: no extra draw calls; head re-sculpt only when dimple settings change;
+    studio ≥ 55 fps on a mid-range phone.
+ A8 Quality gates: npm run typecheck, npm test, npm run build green.
+
+-----------------------------------------------------------------------------------------
+TESTS TO ADD
+-----------------------------------------------------------------------------------------
+ - look/config: lines / dimples / age normalisation and defaults; old looks unchanged.
+ - look/age: each stage produces values in range; applying a stage never touches hair
+   colour; teen never changes tune keys other than jawAngle.
+ - render: exprWeights table covers all 11 expressions; amount 0 → line uniforms 0 except
+   the laughing crease rule.
+ - head job key changes with dimple geometry settings only (not with lines / age amount).
+
+-----------------------------------------------------------------------------------------
+OUT OF SCOPE (other stories)
+-----------------------------------------------------------------------------------------
+ - Bone structure (us-111), face sliders (us-112), skin tone & marks (us-113), makeup
+   (us-115), lids / under-eye geometry (us-120), lip shape (us-126/us-128), grey hair
+   control (us-110), facial rig (us-181), body ageing / posture (body stories).
+
+-----------------------------------------------------------------------------------------
+RULES
+-----------------------------------------------------------------------------------------
  - Original only: no Snapchat/Bitmoji assets, names, layouts, logos or yellow; no brands.
- - ₹0: free / open-source only; everything procedural or made in-house; no paid assets.
- - Smooth on a mid-range Android phone: geometry built in the worker (sculpt3d/async.ts),
-   cached; keep per-avatar triangles within the agreed budget; reduce-motion and data saver
-   respected; ≤ 8 canvases per harness page.
- - Saved avatars must keep working: never shift variant ids; extend normalizeLook() for any
-   new field; old looks get sensible defaults.
- - Bump SCULPT_VERSION (sculpt3d/jobs.ts) when a builder output changes and snv-thumbs-vN
-   (editor/thumbs.tsx) when the rendered look changes; re-render starter pictures
-   (e2e/preset-images.e2e.cjs); re-run the duplicate checker (?dupes=<slot>) for new catalogues.
+ - ₹0: procedural, on-device; no paid services.
+ - Respectful, age-positive wording and looks; nothing is added by default.
+ - Smooth on a mid-range Android phone; ≤ 8 canvases per harness page.
+ - Never shift ids; old looks must keep working.
  - Verify visually in the harness (npx vite --config vite.avatar-test.config.ts, port 5199)
-   with before/after screenshots; npm run typecheck, npm test, npm run build stay green.
- - New UI text → tools/i18n TSV line + rebuild (en/hi/kn/ta/te).
+   before claiming done; restart the harness if a change doesn't show.
+ - Commit as PrajwalS380 <181549311+PrajwalS380@users.noreply.github.com> on SUM-202601,
+   with the story id `sumanova-us-114` in the message, no model names; `[skip ci]` for
+   in-progress pushes, the final story commit must change a non-docs file (CLAUDE.md);
+   after pushing, share the Android SUMANOVA.apk and iPhone SUMANOVA-unsigned.ipa links
+   from the new build-N release.
