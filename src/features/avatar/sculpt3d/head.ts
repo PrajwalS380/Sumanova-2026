@@ -19,6 +19,11 @@ export function headGeometry(h: HeadShape, nose: NoseP | null, ears: EarP): THRE
 export const noseYFor = (nose: NoseP) => -0.025 - 0.12 * nose.len;
 
 function build(h: HeadShape, nose: NoseP | null, ears: EarP): THREE.BufferGeometry {
+  return meshField(headField(h, nose, ears), { cell: 0.0052 });
+}
+
+/** The head's signed-distance field (skull with bone structure + nose + ears). */
+export function headField(h: HeadShape, nose: NoseP | null, ears: EarP): Field {
   const skull: Prim = {
     t: 'fn', c: [0, 0, 0], ext: [h.rx * 1.25, h.ry * 1.25, h.rz * 1.25], bone: 0, k: 0, f: (x, y, z) => {
       return skullDist(h, x, y, z);
@@ -27,16 +32,10 @@ function build(h: HeadShape, nose: NoseP | null, ears: EarP): THREE.BufferGeomet
   const parts: Part[] = [{ prims: [skull] }];
 
   // ------------------------------------------------------------ facial structure
-  // Soft fullness under the skin: the apples of the cheeks (kept clear of the mouth, which is drawn
-  // on the analytic face surface — anything that bulges there hides the lips and teeth). They sit just under
-  // the skull surface, so only their smooth blend shows (a few mm) — the cartoon features
-  // (eyes, brows, mouth) still sit exactly on the face, and hair / hats / glasses still fit.
-  const ex = 0.127 * (h.rx / 0.35), ey = -0.025;
-  const at = (x: number, y: number, inset: number): V3 => [x, y, surfaceZ(h, x, y) - inset];
-  const soft: Prim[] = [];
-  // (very soft and broad, so the cheek reads as a smooth curve, not a bump)
-  for (const s of [-1, 1]) soft.push({ t: 'ellipsoid', c: at(s * (ex + 0.03), ey - 0.085, 0.052), r: [0.07, 0.05, 0.045], rot: [0, s * 0.5, 0], bone: 0, k: 0.035 });
-  parts.push({ prims: soft, k: 0.028 });
+  // The bone structure (brow ridge, temples, cheekbones and their apples, under-cheek plane, jaw
+  // corners, chin, smile folds) is part of skullDist itself (sculpt.ts faceRelief), so the eyes,
+  // brows, mouth, beards, glasses, hats and hair — all placed on that same surface — follow it.
+  // (No extra lumps here: anything only this mesh had would hide the lips or float the features.)
 
   // ------------------------------------------------------------ nose (same placement as before)
   if (nose) {
@@ -121,6 +120,5 @@ function build(h: HeadShape, nose: NoseP | null, ears: EarP): THREE.BufferGeomet
     parts.push({ prims: [ear], k: 0.018 });
   }
 
-  const f = new Field(parts, 0.02, 0.06);
-  return meshField(f, { cell: 0.0052 });
+  return new Field(parts, 0.02, 0.06);
 }

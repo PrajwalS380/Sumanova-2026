@@ -32,7 +32,7 @@ export function eyeMetrics(look: Look, hx: { rx: number }) {
 export const Figure = memo(function Figure({ look, animate = true, poseOverride, mirror = false, only, faceless = false, bare = false }: { look: Look; animate?: boolean; poseOverride?: Pose; mirror?: boolean; only?: 'head'; faceless?: boolean; /** anatomy review: no clothes */ bare?: boolean }) {
   const pose = poseOverride ?? look.pose;
   const body = variant(look, 'body')!.p;
-  const h = useMemo(() => headFromParams(variant(look, 'head')!.p, look.tune.face), [look]);
+  const h = useMemo(() => headFromParams(variant(look, 'head')!.p, look.tune.face, variant(look, 'body')?.p.fem ?? 0), [look]);
   const o = outfit(look, bare);
   const em = eyeMetrics(look, h);
 

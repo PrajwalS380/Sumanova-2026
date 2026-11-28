@@ -5,7 +5,20 @@ import { rng, step, hashStr } from './rng';
  * built as families × parameter steps so neighbours in the grid feel related.
  */
 
-export interface HeadP { rx: number; ry: number; rz: number; jawN: number; jawExp: number; cheeks: number; chinLow: number; topWide: number }
+export interface HeadP {
+  rx: number; ry: number; rz: number; jawN: number; jawExp: number; cheeks: number; chinLow: number; topWide: number;
+  // bone structure (sumanova-us-111): 0 … 1 unless noted; studio sliders come in us-112
+  /** prominence of the brow bone over the eyes */ browRidge?: number;
+  /** prominence of the cheekbones (zygomatic arch) */ cheekbone?: number;
+  /** −1 … 1: low … high cheekbones */ cheekHeight?: number;
+  /** temple hollow (0 full … 1 hollow) */ temple?: number;
+  /** the plane / soft hollow under the cheekbone */ underCheek?: number;
+  /** definition and flare of the jaw corner (gonial angle) */ jawAngle?: number;
+  /** forward projection of the chin */ chinPad?: number;
+  /** −1 … 1: pointed … broad chin */ chinWidth?: number;
+  /** none … visible (subtle) chin cleft */ chinCleft?: number;
+  /** the soft fold from the nose wing toward the mouth corner */ smileFold?: number;
+}
 export interface EyeP {
   open: number; tilt: number; squash: number; lower: number; size: number; iris: number; crease: number;
   /** where the upper lid peaks: -1 inner corner … 0 centre … 1 outer corner */
@@ -92,25 +105,48 @@ const HEAD_BASE: Record<string, [number, number, number, number, number, number,
   Narrow: [0.325, 0.395, 0.35, 0.26, 1.8, 0, 1.02],
 };
 
-/** Ten visibly different steps inside each face shape: width, length, jaw, cheekbones, chin. */
-const HEAD_STEP = [
-  { w: 0.94, h: 1.0, jaw: 1.0, cheeks: 0.25, chin: 0 },
-  { w: 1.0, h: 1.0, jaw: 1.0, cheeks: 0.45, chin: 0 },
-  { w: 1.06, h: 0.98, jaw: 0.9, cheeks: 0.6, chin: -0.01 },
-  { w: 0.97, h: 1.04, jaw: 1.15, cheeks: 0.3, chin: 0.03 },
-  { w: 1.03, h: 1.03, jaw: 0.8, cheeks: 0.75, chin: 0.01 },
-  { w: 0.92, h: 1.05, jaw: 1.25, cheeks: 0.4, chin: 0.04 },
-  { w: 1.08, h: 0.97, jaw: 0.85, cheeks: 0.2, chin: -0.02 },
-  { w: 1.0, h: 1.06, jaw: 1.05, cheeks: 0.65, chin: 0.05 },
-  { w: 1.05, h: 1.0, jaw: 1.2, cheeks: 0.85, chin: 0.02 },
-  { w: 0.95, h: 0.97, jaw: 0.75, cheeks: 0.5, chin: -0.015 },
+type Bone = [number, number, number, number, number, number, number, number, number, number];
+const BONE_KEYS = ['browRidge', 'cheekbone', 'cheekHeight', 'temple', 'underCheek', 'jawAngle', 'chinPad', 'chinWidth', 'chinCleft', 'smileFold'] as const;
+/** Characteristic bone structure per face shape (sumanova-us-111), in BONE_KEYS order. */
+const HEAD_BONE: Record<string, Bone> = {
+  //        brow  cheek  cheekH temple under  jaw   chin  chinW  cleft fold
+  Oval: [0.4, 0.45, 0.1, 0.3, 0.3, 0.35, 0.45, 0, 0, 0.3],
+  Round: [0.2, 0.25, -0.1, 0.1, 0.1, 0.15, 0.3, 0.2, 0, 0.2],
+  Square: [0.6, 0.45, 0, 0.35, 0.4, 0.9, 0.6, 0.7, 0.15, 0.3],
+  Heart: [0.3, 0.7, 0.7, 0.3, 0.45, 0.2, 0.45, -0.6, 0, 0.3],
+  Long: [0.5, 0.4, 0.2, 0.45, 0.5, 0.45, 0.55, -0.1, 0.05, 0.35],
+  Diamond: [0.45, 0.9, 0.4, 0.7, 0.55, 0.3, 0.5, -0.5, 0, 0.35],
+  Pear: [0.25, 0.3, -0.3, 0.15, 0.2, 0.7, 0.4, 0.5, 0, 0.3],
+  Soft: [0.15, 0.2, 0, 0.1, 0.1, 0.1, 0.25, 0.1, 0, 0.15],
+  Wide: [0.35, 0.55, 0, 0.2, 0.3, 0.6, 0.4, 0.4, 0.05, 0.3],
+  Narrow: [0.45, 0.4, 0.3, 0.5, 0.45, 0.3, 0.5, -0.3, 0, 0.3],
+};
+
+/** Ten visibly different steps inside each face shape: width, length, jaw, cheekbones, chin — and bone structure. */
+const HEAD_STEP: { w: number; h: number; jaw: number; cheeks: number; chin: number; bone: Bone }[] = [
+  { w: 0.94, h: 1.0, jaw: 1.0, cheeks: 0.25, chin: 0, bone: [-0.08, -0.1, 0, -0.05, -0.05, 0, -0.05, -0.1, 0, -0.05] },
+  { w: 1.0, h: 1.0, jaw: 1.0, cheeks: 0.45, chin: 0, bone: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0] },
+  { w: 1.06, h: 0.98, jaw: 0.9, cheeks: 0.6, chin: -0.01, bone: [-0.05, 0.08, -0.1, 0, 0.05, -0.08, -0.05, 0.1, 0, 0.05] },
+  { w: 0.97, h: 1.04, jaw: 1.15, cheeks: 0.3, chin: 0.03, bone: [0.08, -0.05, 0.1, 0.05, 0, 0.1, 0.1, -0.1, 0, 0] },
+  { w: 1.03, h: 1.03, jaw: 0.8, cheeks: 0.75, chin: 0.01, bone: [-0.1, 0.15, 0.15, 0.05, 0.1, -0.12, 0, 0, 0, 0.1] },
+  { w: 0.92, h: 1.05, jaw: 1.25, cheeks: 0.4, chin: 0.04, bone: [0.12, 0, -0.05, 0.1, 0.05, 0.15, 0.12, 0.15, 0.35, -0.05] },
+  { w: 1.08, h: 0.97, jaw: 0.85, cheeks: 0.2, chin: -0.02, bone: [-0.05, -0.12, -0.15, -0.08, -0.08, -0.05, -0.08, 0.05, 0, -0.08] },
+  { w: 1.0, h: 1.06, jaw: 1.05, cheeks: 0.65, chin: 0.05, bone: [0.05, 0.1, 0.2, 0.08, 0.1, 0.05, 0.05, -0.15, 0, 0.08] },
+  { w: 1.05, h: 1.0, jaw: 1.2, cheeks: 0.85, chin: 0.02, bone: [0.15, 0.18, 0.05, 0.1, 0.15, 0.12, 0.15, 0.1, 0.45, 0.12] },
+  { w: 0.95, h: 0.97, jaw: 0.75, cheeks: 0.5, chin: -0.015, bone: [-0.12, 0.05, -0.08, -0.05, -0.05, -0.15, -0.1, -0.05, 0, -0.1] },
 ];
+const r3 = (n: number) => Math.round(n * 1000) / 1000;
 export const HEADS = build<HeadP>('head', Object.entries(HEAD_BASE).map(([name, b]) => ({
   name,
   n: 10,
   make: (i) => {
     const st = HEAD_STEP[i];
-    return { rx: b[0] * st.w, ry: b[1] * st.h, rz: b[2], jawN: Math.min(0.6, b[3] * st.jaw), jawExp: b[4], cheeks: st.cheeks, chinLow: b[6] + st.chin, topWide: b[5] };
+    const p: HeadP = { rx: b[0] * st.w, ry: b[1] * st.h, rz: b[2], jawN: Math.min(0.6, b[3] * st.jaw), jawExp: b[4], cheeks: st.cheeks, chinLow: b[6] + st.chin, topWide: b[5] };
+    BONE_KEYS.forEach((k, j) => {
+      const lo = k === 'cheekHeight' || k === 'chinWidth' ? -1 : 0;
+      p[k] = r3(Math.min(1, Math.max(lo, HEAD_BONE[name][j] + st.bone[j])));
+    });
+    return p;
   },
 })));
 
