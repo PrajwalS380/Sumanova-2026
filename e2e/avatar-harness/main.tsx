@@ -5,6 +5,7 @@ import { DEFAULT_LOOK, normalizeLook, type Look, type Slot } from '@/features/av
 import { rng } from '@/features/avatar/look/rng';
 import { HAIR, SKIN, LIPS, skinTone } from '@/features/avatar/look/palettes';
 import { agePreset, type AgeStage } from '@/features/avatar/look/age';
+import { MAKEUP_PRESETS } from '@/features/avatar/look/makeup';
 import { PRESETS } from '@/features/avatar/look/presets';
 import { normalizeHairTune } from '@/features/avatar/look/hair';
 import type { AnchorK } from '@/features/avatar/look/hairAcc';
@@ -112,6 +113,10 @@ if (q.get('presets')) {
     }
     if (ln) l.lines = normalizeLook({ ...l, lines: JSON.parse(ln) }).lines;
     if (dm) l.dimples = normalizeLook({ ...l, dimples: JSON.parse(dm) }).dimples;
+    // makeup (sumanova-us-115): &makeup=<json> (or &makeups=a|b), &mpreset=<id> (or &mpresets=a|b)
+    const mp = pick('mpreset', 'mpresets'), mj = pick('makeup', 'makeups');
+    if (mp) l.makeup = MAKEUP_PRESETS.find((x) => x.id === mp)?.makeup;
+    if (mj) l.makeup = normalizeLook({ ...l, makeup: JSON.parse(mj) }).makeup;
     // face sliders (sumanova-us-112): &tune={"faceWidth":1} or &tunes=<json>|<json>|… per figure
     const ftunes = q.get('tunes')?.split('|');
     const ftune = ftunes ? ftunes[looks.length % ftunes.length] : q.get('tune');

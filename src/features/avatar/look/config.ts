@@ -6,6 +6,7 @@ import { TOPS, OUTERWEAR, BOTTOMS, DRESSES, SHOES, SOCKS, BAGS, HATS, GLASSES } 
 import { EAR_PIERCINGS, NOSE_PIERCINGS, BROW_PIERCINGS, LIP_PIERCINGS, TONGUE_PIERCINGS, HEARING, HEAD_EXTRAS } from './extras';
 import type { Variant } from './face';
 import { isHidden } from './hidden';
+import { normalizeMakeup, type Makeup } from './makeup';
 import { normalizeAge, normalizeDimples, normalizeLines, type Age, type Dimples, type Lines } from './age';
 import { normalizeMarks, normalizeSkinSel, type SkinMark, type SkinSel } from './skin';
 import { HAIR_ACCESSORIES, ANCHOR_KINDS, hairAnchors, accAnchor, type AnchorK } from './hairAcc';
@@ -66,6 +67,8 @@ export interface Look {
   dimples?: Dimples;
   /** the age stage chosen in the studio (only restores the UI — values live in lines / tune) */
   age?: Age;
+  /** makeup studio (sumanova-us-115); undefined = today's look exactly */
+  makeup?: Makeup;
   expression: Expression;
   pose: Pose;
 }
@@ -124,6 +127,7 @@ export function normalizeLook(raw: unknown): Look {
     ...(normalizeLines(r.lines) ? { lines: normalizeLines(r.lines) } : {}),
     ...(normalizeDimples(r.dimples) ? { dimples: normalizeDimples(r.dimples) } : {}),
     ...(normalizeAge(r.age) ? { age: normalizeAge(r.age) } : {}),
+    ...(normalizeMakeup(r.makeup) ? { makeup: normalizeMakeup(r.makeup) } : {}),
     expression: EXPRESSIONS.includes(r.expression as Expression) ? (r.expression as Expression) : 'happy',
     pose: POSES.includes(r.pose as Pose) ? (r.pose as Pose) : 'standing',
   };

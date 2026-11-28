@@ -3,6 +3,8 @@ import { surfaceZ, type HeadShape } from '../sculpt';
 import type { SkinMark } from '../look/skin';
 import type { FaceLayout } from './faceLayout';
 import type { Dimples, ExprWeights, Lines } from '../look/age';
+import { PAINT_DESIGNS, type Makeup } from '../look/makeup';
+import { calibrateSkin } from './skinCal';
 
 /**
  * Skin layers (sumanova-us-113) — the shared, UV-free skin-mark system of the skin material.
@@ -39,11 +41,53 @@ export interface SkinLayerUniforms {
   uExpr1: { value: THREE.Vector4 };
   /** dimples: side bits (1 left, 2 right), size, height, — */
   uDimple: { value: THREE.Vector4 };
+  /** makeup (sumanova-us-115): see packMakeup */
+  uMk: { value: THREE.Vector4[] };
+  uMkC: { value: THREE.Vector4[] };
 }
 
 export function emptyLayers(): SkinLayerUniforms {
   const v4 = (n: number) => Array.from({ length: n }, () => new THREE.Vector4());
-  return { uMarkP: { value: v4(MAX_POINTS) }, uMarkC: { value: v4(MAX_POINTS) }, uMarkD: { value: v4(MAX_POINTS) }, uArea: { value: v4(MAX_AREAS) }, uAreaC: { value: v4(MAX_AREAS) }, uLay: { value: new THREE.Vector4(0.127, -0.025, -0.1, -0.205) }, uSpace: { value: new THREE.Vector4() }, uLines0: { value: new THREE.Vector4() }, uLines1: { value: new THREE.Vector4() }, uExpr0: { value: new THREE.Vector4() }, uExpr1: { value: new THREE.Vector4() }, uDimple: { value: new THREE.Vector4() } };
+  return { uMarkP: { value: v4(MAX_POINTS) }, uMarkC: { value: v4(MAX_POINTS) }, uMarkD: { value: v4(MAX_POINTS) }, uArea: { value: v4(MAX_AREAS) }, uAreaC: { value: v4(MAX_AREAS) }, uLay: { value: new THREE.Vector4(0.127, -0.025, -0.1, -0.205) }, uSpace: { value: new THREE.Vector4() }, uLines0: { value: new THREE.Vector4() }, uLines1: { value: new THREE.Vector4() }, uExpr0: { value: new THREE.Vector4() }, uExpr1: { value: new THREE.Vector4() }, uDimple: { value: new THREE.Vector4() }, uMk: { value: Array.from({ length: 6 }, () => new THREE.Vector4()) }, uMkC: { value: Array.from({ length: 10 }, () => new THREE.Vector4()) } };
+}
+
+const SH = { lid: 1, crease: 2, smoky: 3, cutcrease: 4, halo: 5, graphic: 6, wash: 7 } as const;
+const BL = { apples: 1, lifted: 2, draped: 3, nose: 4 } as const;
+const GL = { lids: 1, cheekbones: 2, freckles: 3, temples: 4 } as const;
+
+/**
+ * Makeup on the face skin (sumanova-us-115). uMk: [0] contour, highlight, shimmer, glow | [1] blush style,
+ * amount, glitter area, amount | [2] shadow style, amount, shimmer, kajal smudge | [3] paint design, amount,
+ * sindoor, part x | [4] liner style (graphic 6 / smudged 8), thick, hat on, — | [5] reserved.
+ * uMkC (linear): shadow c1, c2, blush, glitter, paint c1, c2, c3, kajal, liner, sindoor.
+ * Returns the number of active parts (0 = nothing painted).
+ */
+export function packMakeup(u: SkinLayerUniforms, m: Makeup | undefined, d: { shadow: string | null; blush: string | null; liner: string | null; partX: number; hatOn: boolean }): number {
+  for (const v of [...u.uMk.value, ...u.uMkC.value]) v.set(0, 0, 0, 0);
+  if (!m) return 0;
+  // makeup colours go through the same calibration as the skin, so what you pick is what shows
+  const C = (i: number, hex: string) => { const c = new THREE.Color(calibrateSkin(hex)); u.uMkC.value[i].set(c.r, c.g, c.b, 1); };
+  let n = 0;
+  u.uMk.value[0].set(m.contour ?? 0, m.highlight ?? 0, m.shimmer ?? 0, m.finish === 'glow' ? 1 : 0);
+  n += (m.contour ? 1 : 0) + (m.highlight ? 1 : 0) + (m.finish === 'glow' ? 1 : 0);
+  if (m.blush) { u.uMk.value[1].x = BL[m.blush.style]; u.uMk.value[1].y = m.blush.amount; C(2, d.blush ?? '#ff7d7d'); n++; }
+  if (m.glitter) { u.uMk.value[1].z = GL[m.glitter.area as keyof typeof GL] ?? 0; u.uMk.value[1].w = m.glitter.amount; C(3, m.glitter.color); n++; }
+  if (m.eyeshadow) {
+    const e = m.eyeshadow;
+    u.uMk.value[2].set(SH[e.style], e.amount, e.shimmer, 0);
+    C(0, e.c1 ?? d.shadow ?? '#8a5a6a');
+    C(1, e.c2 ?? '#f2dcc0');
+    n++;
+  }
+  if (m.kajal) { u.uMk.value[2].w = m.kajal.smudge; C(7, m.kajal.color); n++; }
+  if (m.paint && m.paint.design !== 'none') {
+    u.uMk.value[3].x = PAINT_DESIGNS.indexOf(m.paint.design) + 1; u.uMk.value[3].y = m.paint.amount;
+    C(4, m.paint.c1); C(5, m.paint.c2); C(6, m.paint.c3); n++;
+  }
+  if (m.sindoor) { u.uMk.value[3].z = m.sindoor; u.uMk.value[3].w = d.partX; C(9, '#c0101c'); n++; }
+  if (m.liner) { u.uMk.value[4].set(m.liner.style === 'graphic' ? 6 : m.liner.style === 'smudged' ? 8 : 0, m.liner.thick, 0, 0); C(8, m.liner.color ?? d.liner ?? '#1a1110'); }
+  u.uMk.value[4].z = d.hatOn ? 1 : 0;
+  return n;
 }
 
 /**
@@ -146,6 +190,9 @@ uniform vec4 uMarkP[${MAX_POINTS}]; uniform vec4 uMarkC[${MAX_POINTS}]; uniform 
 uniform vec4 uArea[${MAX_AREAS}]; uniform vec4 uAreaC[${MAX_AREAS}];
 uniform vec4 uLay; uniform vec4 uSpace;
 uniform vec4 uLines0; uniform vec4 uLines1; uniform vec4 uExpr0; uniform vec4 uExpr1; uniform vec4 uDimple;
+uniform vec4 uMk[6]; uniform vec4 uMkC[10];
+// how much painted makeup covers this pixel — the skin's pale sheen is faded under it (true colours on light skin)
+float slCover = 0.0;
 varying vec3 vRest;
 float slHash(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
 float slNoise(vec3 x) {
@@ -275,8 +322,181 @@ vec3 slCharacter(vec3 c, vec3 p) {
   }
   return c;
 }
+// ---- makeup (sumanova-us-115) -------------------------------------------------------------
+float slSpark(vec3 p, float dens) {
+  vec3 cell = floor(p * 520.0);
+  float h = slHash(cell + 3.1);
+  vec3 ctr = (cell + vec3(slHash(cell + 1.3), slHash(cell + 2.7), slHash(cell + 4.9))) / 520.0;
+  return step(1.0 - dens * 0.35, h) * (1.0 - smoothstep(0.0003, 0.0012, length(p - ctr)));
+}
+float slHeart(vec2 q) { q.x = abs(q.x); q.y -= 0.25; float a = atan(q.x, q.y) / 3.14159; float r = length(q); float h = abs(a); float d = (13.0 * h - 22.0 * h * h + 10.0 * h * h * h) / (6.0 - 5.0 * h); return r - d * 0.5; }
+float slStar(vec2 q) { float a = atan(q.y, q.x); float r = length(q); float k = 0.55 + 0.45 * cos(5.0 * a); return r - 0.5 * mix(0.5, 1.0, k); }
+float slSegD(vec2 q, vec2 a, vec2 b) { vec2 ab = b - a; float t = clamp(dot(q - a, ab) / dot(ab, ab), 0.0, 1.0); return length(q - a - ab * t); }
+// one face-paint design on a cheek / around the eyes; returns (mask c1, mask c2, mask c3)
+vec3 slPaint(float dsg, vec3 p, float ex, float ey, float er, float sx) {
+  vec2 cc = vec2(sx * (ex + 0.03), ey - 0.11);
+  vec2 q = (p.xy - cc) / 0.05;
+  vec3 m = vec3(0.0);
+  if (dsg < 1.5) { // tricolour stripes
+    float band = step(abs(q.x), 1.0) * step(abs(q.y), 0.9);
+    m = vec3(step(0.3, q.y), step(-0.3, q.y) * step(q.y, 0.3), step(q.y, -0.3)) * band;
+  } else if (dsg < 2.5) { // two-colour team stripes, slanted
+    float d1 = abs(q.y - q.x * 0.35 - 0.3), d2 = abs(q.y - q.x * 0.35 + 0.3);
+    float lim = step(abs(q.x), 1.1);
+    m = vec3(step(d1, 0.22) * lim, step(d2, 0.22) * lim, 0.0);
+  } else if (dsg < 3.5) { // holi splashes
+    float n1 = slFbm(p * 30.0 + 1.0), n2 = slFbm(p * 30.0 + 7.0), n3 = slFbm(p * 30.0 + 13.0);
+    float reg = 1.0 - smoothstep(0.9, 1.6, length(q));
+    m = vec3(step(0.62, n1), step(0.64, n2) * step(n1, 0.62), step(0.66, n3) * step(n1, 0.62) * step(n2, 0.64)) * reg;
+  } else if (dsg < 4.5) { // rangoli dot ring
+    float r = length(q), a = atan(q.y, q.x);
+    float ring = step(abs(r - 0.8), 0.18) * step(length(vec2(mod(a * 6.0 / 6.2832 + 0.5, 1.0) - 0.5, 0.0)), 0.18);
+    m = vec3(ring, step(r, 0.32), step(abs(r - 0.55), 0.06));
+  } else if (dsg < 5.5) { // diya: bowl + flame
+    if (sx > 0.0) {
+      vec2 b = q - vec2(0.0, -0.2);
+      float bowl = step(b.y, 0.0) * step(length(b / vec2(1.0, 0.55)), 0.9);
+      vec2 fq = q - vec2(0.0, 0.35);
+      float flame = step(length(fq / vec2(0.35, 0.6)), 0.8);
+      m = vec3(bowl, flame, step(length(fq / vec2(0.15, 0.3)), 0.6));
+    }
+  } else if (dsg < 6.5) { m = vec3(step(slHeart(q * 0.85), 0.0), 0.0, 0.0); }
+  else if (dsg < 7.5) { m = vec3(step(slStar(q * 1.1), 0.0), step(slStar((q - vec2(sx * 0.9, 0.8)) * 2.4), 0.0), 0.0); }
+  else if (dsg < 8.5) { // colour dots across nose and cheeks
+    vec3 cell = floor(p * 70.0); float h = slHash(cell);
+    vec3 ctr = (cell + 0.5) / 70.0; float dd = step(length(p - ctr), 0.0065);
+    float reg = 1.0 - smoothstep(0.7, 1.3, length(q * vec2(0.8, 1.2)));
+    m = vec3(step(h, 0.12), step(0.12, h) * step(h, 0.24), step(0.24, h) * step(h, 0.36)) * dd * reg;
+  } else if (dsg < 9.5) { // whiskers
+    float w = 0.0;
+    for (int i = 0; i < 3; i++) { float fi = float(i) - 1.0; w = max(w, step(slSegD(q, vec2(-sx * 0.2, fi * 0.25), vec2(sx * 1.4, fi * 0.55)), 0.06)); }
+    m = vec3(w, 0.0, 0.0);
+  } else if (dsg < 10.5) { // butterfly wings around the eyes
+    vec2 e = (p.xy - vec2(sx * ex, ey)) / er;
+    float wing = step(length((e - vec2(sx * 0.9, 0.9)) / vec2(1.1, 1.0)), 1.0) + step(length((e - vec2(sx * 0.8, -0.9)) / vec2(0.8, 0.7)), 1.0);
+    float inEye = step(length(e), 1.15);
+    float w = clamp(wing, 0.0, 1.0) * (1.0 - inEye);
+    m = vec3(w, w * step(0.85, fract(length(e) * 2.0)), 0.0);
+  } else if (dsg < 11.5) { // lightning bolt over one eye
+    if (sx < 0.0) {
+      vec2 e = (p.xy - vec2(sx * ex, ey)) / er;
+      float d = min(min(slSegD(e, vec2(0.4, 2.2), vec2(-0.3, 0.3)), slSegD(e, vec2(-0.3, 0.3), vec2(0.4, 0.1))), slSegD(e, vec2(0.4, 0.1), vec2(-0.4, -2.0)));
+      m = vec3(step(d, 0.16) * (1.0 - step(length(e), 1.1)), step(d, 0.26) * step(0.16, d) * (1.0 - step(length(e), 1.1)), 0.0);
+    }
+  } else { // sun on one cheek, crescent moon on the other
+    float r = length(q);
+    if (sx > 0.0) { float a = atan(q.y, q.x); m = vec3(step(r, 0.45) + step(r, 0.85) * step(0.45, r) * step(0.5, fract(a * 8.0 / 6.2832)) * 0.0 + step(abs(r - 0.68), 0.08) * step(0.5, fract(a * 8.0 / 6.2832)), 0.0, 0.0); }
+    else m = vec3(0.0, step(r, 0.6) * step(0.55, length(q - vec2(0.3, 0.15))), 0.0);
+  }
+  return clamp(m, 0.0, 1.0) * step(0.05, p.z);
+}
+vec3 slMakeup(vec3 c, vec3 p) {
+  if (uSpace.x > 0.5) return c;
+  float ex = uLay.x, ey = uLay.y, ny = uLay.z, my = uLay.w, er = uExpr1.z;
+  float lum = dot(c, vec3(0.2126, 0.7152, 0.0722));
+  float smile = uExpr0.x;
+  // sindoor: red along the hair parting (hidden under a hat)
+  if (uMk[3].z > 0.0 && uMk[4].z < 0.5) {
+    float a = uMk[3].z;
+    float m = (1.0 - smoothstep(0.004, 0.008, abs(p.x - uMk[3].w))) * smoothstep(ey + 0.22, ey + 0.27, p.y) * smoothstep(0.24 - 0.28 * a, 0.3 - 0.28 * a, p.z);
+    c = mix(c, uMkC[9].rgb, m * (0.55 + 0.45 * a));
+    slCover = max(slCover, m);
+  }
+  // contour: soft cool-brown shading under the cheekbones, at the temples, beside the nose and along the jaw
+  if (uMk[0].x > 0.0) {
+    float m = 0.0;
+    for (int s = 0; s < 2; s++) {
+      float sx = s == 0 ? -1.0 : 1.0;
+      m = max(m, (1.0 - smoothstep(0.012, 0.03, slSegD(p.xy, vec2(sx * (ex + 0.02), ey - 0.16), vec2(sx * (ex + 0.13), ey - 0.11)))) * step(0.04, p.z));
+      m = max(m, slBlob(p, vec2(sx * (ex + 0.1), ey + 0.11), vec2(0.04, 0.06)) * 0.8);
+      m = max(m, (1.0 - smoothstep(0.004, 0.012, slSegD(p.xy, vec2(sx * 0.024, ey - 0.02), vec2(sx * 0.028, ny + 0.02)))) * 0.6);
+    }
+    m = max(m, smoothstep(0.17, 0.24, abs(p.x)) * (1.0 - smoothstep(my - 0.01, my + 0.04, p.y)) * smoothstep(0.02, 0.12, p.z) * 0.7);
+    c = mix(c, c * vec3(0.76, 0.68, 0.66), m * uMk[0].x * 0.8);
+  }
+  // highlight (+ shimmer): cheekbone tops, nose bridge, brow bone, cupid's bow; glow finish adds a soft sheen
+  float hl = max(uMk[0].y, uMk[0].w * 0.35);
+  if (hl > 0.0) {
+    float m = 0.0;
+    for (int s = 0; s < 2; s++) {
+      float sx = s == 0 ? -1.0 : 1.0;
+      m = max(m, slBlob(p, vec2(sx * (ex + 0.04), ey - 0.085), vec2(0.05, 0.025)));
+      m = max(m, slBlob(p, vec2(sx * ex, ey + er + 0.035), vec2(0.04, 0.012)) * 0.7);
+    }
+    m = max(m, (1.0 - smoothstep(0.002, 0.007, slSegD(p.xy, vec2(0.0, ey + 0.01), vec2(0.0, ny + 0.035)))) * step(0.1, p.z) * 0.45);
+    m = max(m, slBlob(p, vec2(0.0, my + 0.03), vec2(0.014, 0.008)) * 0.8);
+    float sh = uMk[0].z * slSpark(p, 0.9) * (0.6 + 0.4 * smile);
+    c = c + (c * vec3(1.35, 1.28, 1.2) - c) * (m * hl * 0.5) + vec3(1.0, 0.95, 0.88) * m * sh * 0.35;
+  }
+  // blush styles (colour = the Blush colour)
+  if (uMk[1].x > 0.0) {
+    float st = uMk[1].x, m = 0.0;
+    for (int s = 0; s < 2; s++) {
+      float sx = s == 0 ? -1.0 : 1.0;
+      vec2 ap = vec2(sx * (ex + 0.03), ey - 0.1);
+      if (st < 1.5) m = max(m, slBlob(p, ap, vec2(0.055, 0.045)));
+      else if (st < 2.5) m = max(m, (1.0 - smoothstep(0.015, 0.04, slSegD(p.xy, ap, vec2(sx * (ex + 0.1), ey - 0.03)))) * step(0.04, p.z));
+      else if (st < 3.5) m = max(m, (1.0 - smoothstep(0.02, 0.05, slSegD(p.xy, ap + vec2(sx * 0.02, 0.0), vec2(sx * (ex + 0.11), ey + 0.07)))) * step(0.0, p.z));
+      else m = max(m, (1.0 - smoothstep(0.012, 0.03, abs(p.y - (ey - 0.075)))) * (1.0 - smoothstep(ex + 0.02, ex + 0.07, abs(p.x))) * step(0.08, p.z));
+    }
+    c = mix(c, c * (0.45 + 0.75 * uMkC[2].rgb), m * uMk[1].y * 0.75);
+    slCover = max(slCover, m * uMk[1].y * 0.6);
+  }
+  // eyes: eyeshadow styles around the lids, kajal smudge, graphic / smudged liner lines
+  for (int s = 0; s < 2; s++) {
+    float sx = s == 0 ? -1.0 : 1.0;
+    vec2 q = p.xy - vec2(sx * ex, ey);
+    float d = length(q) / er;
+    float up = smoothstep(-0.2 * er, 0.1 * er, q.y);
+    float outer = clamp(0.5 + sx * q.x / (er * 1.6), 0.0, 1.0);
+    float st = uMk[2].x, a = uMk[2].y;
+    if (st > 0.0 && p.z > 0.05) {
+      vec3 c1 = uMkC[0].rgb, c2 = uMkC[1].rgb;
+      float m1 = 0.0, m2 = 0.0;
+      if (st < 1.5) m1 = (1.0 - smoothstep(1.2, 1.5, d)) * up;
+      else if (st < 2.5) { m1 = (1.0 - smoothstep(0.12, 0.24, abs(d - 1.42))) * up; m1 = max(m1, (1.0 - smoothstep(1.15, 1.35, d)) * up * 0.35); }
+      else if (st < 3.5) { m1 = (1.0 - smoothstep(1.25, 1.85, d - outer * 0.35)) * up; m1 = max(m1, (1.0 - smoothstep(1.05, 1.3, d)) * (1.0 - up) * 0.6); }
+      else if (st < 4.5) { float edge = smoothstep(1.3, 1.36, d); m2 = (1.0 - edge) * up; m1 = edge * (1.0 - smoothstep(1.55, 1.75, d)) * up; }
+      else if (st < 5.5) { m1 = (1.0 - smoothstep(1.25, 1.6, d)) * up * smoothstep(0.25, 0.8, abs(q.x) / er); m2 = (1.0 - smoothstep(1.1, 1.4, d)) * up * (1.0 - smoothstep(0.2, 0.6, abs(q.x) / er)); }
+      else if (st < 6.5) { m1 = (1.0 - smoothstep(0.03, 0.07, abs(d - 1.62))) * up * smoothstep(-0.9, -0.3, sx * q.x / er); m1 = max(m1, (1.0 - smoothstep(1.15, 1.3, d)) * up * 0.4); }
+      else m1 = (1.0 - smoothstep(1.3, 1.95, d)) * up * 0.5;
+      float sp = uMk[2].z * slSpark(p, 0.8);
+      c = mix(c, c2 + sp * 0.4, clamp(m2, 0.0, 1.0) * a * 0.92);
+      c = mix(c, c1 + sp * 0.4, clamp(m1, 0.0, 1.0) * a * 0.92);
+      slCover = max(slCover, clamp(max(m1, m2), 0.0, 1.0) * a);
+    }
+    // kajal smudge below (and a touch above) the lash line
+    if (uMk[2].w > 0.0) {
+      float m = (1.0 - smoothstep(1.06, 1.3, d)) * smoothstep(1.0, 1.06, d) * (1.0 - up);
+      c = mix(c, uMkC[7].rgb, m * uMk[2].w * 0.75);
+    }
+    // liner: a floating graphic line above the crease, or a smudged upper line
+    if (uMk[4].x > 5.5 && uMk[4].x < 6.5) c = mix(c, uMkC[8].rgb, (1.0 - smoothstep(0.03, 0.03 + 0.04 * uMk[4].y, abs(d - 1.5))) * up * smoothstep(-0.6, 0.2, sx * q.x / er));
+    if (uMk[4].x > 7.5) c = mix(c, uMkC[8].rgb, (1.0 - smoothstep(1.05, 1.18 + 0.08 * uMk[4].y, d)) * smoothstep(1.0, 1.05, d) * up * 0.7);
+    // glitter on the lids
+    if (uMk[1].z > 0.5 && uMk[1].z < 1.5) c += uMkC[3].rgb * slSpark(p, uMk[1].w) * (1.0 - smoothstep(1.2, 1.6, d)) * up * 0.8;
+    // face paint on this side
+    if (uMk[3].x > 0.0) {
+      vec3 pm = slPaint(uMk[3].x, p, ex, ey, er, sx) * uMk[3].y;
+      c = mix(c, uMkC[4].rgb, pm.x * 0.92);
+      c = mix(c, uMkC[5].rgb, pm.y * 0.92);
+      c = mix(c, uMkC[6].rgb, pm.z * 0.92);
+      slCover = max(slCover, max(pm.x, max(pm.y, pm.z)));
+    }
+  }
+  // glitter on cheekbones / freckle area / temples
+  if (uMk[1].z > 1.5) {
+    float g = uMk[1].z, reg = 0.0;
+    vec3 q = vec3(abs(p.x), p.yz);
+    if (g < 2.5) reg = slBlob(q, vec2(ex + 0.04, ey - 0.085), vec2(0.06, 0.03));
+    else if (g < 3.5) reg = slRegion(1.0, p, 0.0);
+    else reg = slBlob(q, vec2(ex + 0.09, ey + 0.06), vec2(0.04, 0.06));
+    c += uMkC[3].rgb * slSpark(p, uMk[1].w) * reg * 0.9;
+  }
+  return c;
+}
 vec3 skinLayers(vec3 base, vec3 p) {
-  vec3 c = slCharacter(base, p);
+  vec3 c = slMakeup(slCharacter(base, p), p);
   float lum = dot(base, vec3(0.2126, 0.7152, 0.0722));
   for (int i = 0; i < ${MAX_AREAS}; i++) {
     vec4 a = uArea[i];

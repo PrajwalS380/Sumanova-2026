@@ -15,6 +15,13 @@ import { outfit } from './lookParts';
 import { skirtClearance } from '../sculpt3d/garments';
 import { wornAcc } from './HairAccessories';
 import { faceLayout } from './faceLayout';
+
+/** where the hair parts (head-local x) — sindoor follows it (sumanova-us-115); NaN = no parting */
+function partXOf(look: Look, h: HeadShape) {
+  if (!look.makeup?.sindoor || look.pick.hair == null) return NaN;
+  const part = tuneHair(variant(look, 'hair')!.p, look.hair).part;
+  return part === 'left' ? 0.42 * h.rx : part === 'right' ? -0.42 * h.rx : part === 'middle' || part === 'zigzag' ? 0 : NaN;
+}
 import type { HeadShape } from '../sculpt';
 
 /** Head centre when only the head is drawn (head thumbnails, Avatar Cam). */
@@ -56,6 +63,9 @@ export const Figure = memo(function Figure({ look, animate = true, poseOverride,
         marks={look.skinMarks}
         lines={look.lines}
         dimples={look.dimples}
+        makeup={look.makeup}
+        partX={partXOf(look, h)}
+        hatOn={!!o.hat}
         under={look.skinSel?.under}
         expression={look.expression}
         animate={animate}

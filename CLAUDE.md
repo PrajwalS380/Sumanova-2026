@@ -227,6 +227,13 @@ age spots = `packCharacter()` in render/skinLayers.ts (head; neck on body; age s
 `HeadShape.dimple` → `faceRelief` "free" lobes (not masked by the mouth keep-out); head job changes only with dimples.
 Studio `editor/AgePanel.tsx` (stage chips + amount = one undo step, Lines, Dimples, Smile to preview, tap a cheek).
 Harness `&lines` / `&dimples` / `&age=<stage>[,amt]` (+ plural `|` forms).
+Makeup (us-115): `look/makeup.ts` (`look.makeup` optional — undefined = old look; finish, contour, highlight, shimmer,
+blush styles, eyeshadow styles, liner styles, kajal, bindi, sindoor, gems ≤ 12, glitter, 12 face-paint designs,
+`lips` reserved for us-130; `MAKEUP_PRESETS`). Painted parts = `packMakeup()` + `slMakeup()` in render/skinLayers.ts
+(colours go through `calibrateSkin` in render/skinCal.ts; `slCover` fades the pale sheen under paint). Finish = SkinMat
+roughness / sheen / clearcoat only. Lid colour, liner override (`linerLash`), kajal, bindi and gems in render/Face.tsx
++ render/Makeup.tsx. Studio: one "Makeup" category (`editor/MakeupPanel.tsx`) replaced Eyeshadow / Blush.
+Harness `&makeup=<json>`/`&makeups`, `&mpreset=<id>`/`&mpresets`.
 
 ## Sandbox limits (this cloud environment)
 Outbound network to supabase.co / vercel.app is blocked from the shell; use Supabase MCP (`execute_sql`) and Vercel

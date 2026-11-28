@@ -6,7 +6,10 @@ import { mix, shellGeometry, smooth, softDot, surfaceShape, surfaceTube, surface
 import type { BeardP, BrowP, EarP, EyeP, LashP, MouthP, NoseP } from '../look/face';
 import type { Expression, Tune } from '../look/config';
 import { faceLayout, noseLayoutOf, type FaceLayout } from './faceLayout';
-import { emptyLayers, packCharacter, packLayers, SKIN_LAYERS_FRAG, type SkinLayerUniforms } from './skinLayers';
+import { emptyLayers, packCharacter, packLayers, packMakeup, SKIN_LAYERS_FRAG, type SkinLayerUniforms } from './skinLayers';
+import type { Makeup } from '../look/makeup';
+import { calibrateSkin } from './skinCal';
+import { Bindi, FaceGems, linerLash } from './Makeup';
 import { exprWeights, type Dimples, type Lines } from '../look/age';
 import type { SkinMark } from '../look/skin';
 import type { Undertone } from '../look/palettes';
@@ -14,7 +17,7 @@ import type { HearingP, PiercingP } from '../look/extras';
 import { taperTube, arc } from '../look/tube';
 import { Jewelry } from './Jewelry';
 
-export function SkinMat({ color, nail = false, layers = null }: { color: string; /** glossier, for fingernails */ nail?: boolean; /** skin marks (sumanova-us-113); null = the plain material */ layers?: SkinLayerUniforms | null }) {
+export function SkinMat({ color, nail = false, layers = null, finish }: { color: string; /** glossier, for fingernails */ nail?: boolean; /** skin marks (sumanova-us-113); null = the plain material */ layers?: SkinLayerUniforms | null; /** makeup finish (sumanova-us-115): surface only, never the tone */ finish?: string }) {
   if (nail) return <meshPhysicalMaterial color={color} roughness={0.28} clearcoat={0.6} clearcoatRoughness={0.3} />;
   // soft subsurface feel: a gentle sheen of the skin's own colour lifted toward white (no orange cast),
   // a touch of clearcoat for a healthy glow — deeper tones keep a richer glow so they never look ashy.
@@ -29,6 +32,10 @@ export function SkinMat({ color, nail = false, layers = null }: { color: string;
     clearcoat: 0.08 + d * 0.16,
     clearcoatRoughness: 0.6 - d * 0.15,
   };
+  // makeup finish (sumanova-us-115): roughness / sheen / clearcoat only — the skin tone stays calibrated
+  if (finish === 'matte') Object.assign(props, { roughness: Math.min(0.85, props.roughness + 0.2), sheen: props.sheen * 0.5, clearcoat: 0 });
+  else if (finish === 'dewy') Object.assign(props, { roughness: props.roughness - 0.08, clearcoat: 0.45, clearcoatRoughness: 0.25 });
+  else if (finish === 'glow') Object.assign(props, { sheen: Math.min(1, props.sheen + 0.15), clearcoat: 0.3, clearcoatRoughness: 0.32 });
   if (layers) return <LayeredSkin props={props} layers={layers} />;
   return <meshPhysicalMaterial {...props} />;
 }
@@ -44,7 +51,8 @@ function LayeredSkin({ props, layers }: { props: { color: string; roughness: num
         .replace('#include <begin_vertex>', '#include <begin_vertex>\nvRest = position;');
       sh.fragmentShader = sh.fragmentShader
         .replace('#include <common>', '#include <common>\n' + SKIN_LAYERS_FRAG)
-        .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb = skinLayers(diffuseColor.rgb, vRest);');
+        .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb = skinLayers(diffuseColor.rgb, vRest);')
+        .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n#ifdef USE_SHEEN\nmaterial.sheenColor *= 1.0 - 0.9 * slCover;\n#endif');
     };
     m.customProgramCacheKey = () => 'skinLayers';
     return m;
@@ -57,24 +65,7 @@ function LayeredSkin({ props, layers }: { props: { color: string; roughness: num
   useEffect(() => () => mat.dispose(), [mat]);
   return <primitive object={mat} attach="material" />;
 }
-/**
- * Skin calibration (sumanova-us-113): measured with e2e/skin-accuracy.e2e.cjs under the studio light —
- * per sRGB channel, base colour x (left) renders as cheek y (right) on the lit cheek. Inverting the
- * table gives the base colour whose cheek matches the picked swatch. One constant table, computed
- * once; us-186 (lighting / tone mapping) must re-measure it.
- */
-export const SKIN_CAL: [number, number][][] = [[[73, 93], [85, 106], [96, 121], [108, 133], [124, 156], [138, 169], [148, 177], [168.0, 199.0], [190.0, 215.0], [200.5, 220.5], [209.0, 222.0], [217, 223], [223.7, 226.0], [233, 228]], [[49, 62], [51, 64], [62, 75], [67, 82], [73, 90], [82.5, 104.5], [95.0, 120.0], [111, 131], [112, 143], [127, 151], [133, 164], [144, 172], [153, 179], [161, 188], [173, 193], [179, 198], [194.5, 205.0]], [[33.0, 48.5], [42.5, 55.0], [46.0, 62.5], [54.0, 73.0], [61.5, 84.5], [76, 99], [82, 107], [100, 129], [106, 132], [124, 155], [131, 157], [147, 175], [155, 177], [171, 188], [180, 197]]];
-function invert(tab: [number, number][], y: number) {
-  let i = 1;
-  while (i < tab.length - 1 && tab[i][1] < y) i++;
-  const [x0, y0] = tab[i - 1], [x1, y1] = tab[i];
-  return x0 + ((y - y0) * (x1 - x0)) / (y1 - y0 || 1);
-}
-export function calibrateSkin(hex: string): string {
-  const n = parseInt(hex.slice(1), 16);
-  const v = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((c, i) => Math.round(Math.min(255, Math.max(0, invert(SKIN_CAL[i], c)))));
-  return '#' + v.map((c) => c.toString(16).padStart(2, '0')).join('');
-}
+export { SKIN_CAL, calibrateSkin } from './skinCal';
 /** 0 for the lightest skin … 1 for the deepest */
 export function skinDepth(skin: string) {
   const c = new THREE.Color(skin);
@@ -109,6 +100,11 @@ export interface FaceProps {
   under?: Undertone;
   /** skin details (sumanova-us-113) */
   marks?: SkinMark[];
+  /** makeup studio (sumanova-us-115); undefined = today's look exactly */
+  makeup?: Makeup;
+  /** hair parting x (head-local) for sindoor; NaN = no parting (hairline centre) */
+  partX?: number;
+  hatOn?: boolean;
   /** character lines and dimples (sumanova-us-114) */
   lines?: Lines;
   dimples?: Dimples;
@@ -129,13 +125,14 @@ export function Face(f: FaceProps) {
   const { mouthY } = lay;
   const layerU = useMemo(() => emptyLayers(), []);
   // skin details (us-113) + character lines, dimple shading and expression weights (us-114)
-  const hasMarks = packLayers(layerU, f.marks, 'head', h, lay) + packCharacter(layerU, f.lines, f.dimples, exprWeights(f.expression), lay) > 0;
+  const hasMarks = packLayers(layerU, f.marks, 'head', h, lay) + packCharacter(layerU, f.lines, f.dimples, exprWeights(f.expression), lay)
+    + packMakeup(layerU, f.makeup, { shadow: f.colors.shadow, blush: f.colors.blush, liner: f.colors.liner, partX: Number.isFinite(f.partX) ? f.partX! : 0, hatOn: !!f.hatOn }) > 0;
   const lipColor = f.colors.lips ?? lipTone(skin, f.under);
   return (
     <group>
       {/* sculpted skull + nose + ears in one surface (the separate pieces are only a fallback while it's built) */}
       <mesh geometry={sculpted ?? headGeo!} castShadow receiveShadow userData={SKIN_HEAD}>
-        <SkinMat color={skin} layers={hasMarks ? layerU : null} />
+        <SkinMat color={skin} layers={hasMarks ? layerU : null} finish={f.makeup?.finish} />
       </mesh>
       <Ears h={h} p={f.ears} skin={skin} left={f.piercings.earL} right={f.piercings.earR} hearing={f.hearing} sculpted={!!sculpted} />
       {!f.faceless && <Features f={f} lay={lay} lipColor={lipColor} sculpted={!!sculpted} />}
@@ -159,7 +156,9 @@ function Features({ f, lay, lipColor, sculpted }: { f: FaceProps; lay: FaceLayou
       <About at={[0, noseY, nz]} k={[lay.noseScale, lay.noseScale, lay.noseScale]}>
         <Nose h={h} p={f.nose} skin={skin} y={noseY} pierce={f.piercings.nose} sculpted={sculpted} />
       </About>
-      <Blush h={h} ex={ex} ey={ey} color={f.colors.blush ?? '#ff7d7d'} strength={f.colors.blush ? 0.4 : e === 'blushing' ? 0.5 : e === 'laughing' || e === 'happy' ? 0.12 : 0.08} />
+      {!f.makeup?.blush && <Blush h={h} ex={ex} ey={ey} color={f.colors.blush ?? '#ff7d7d'} strength={f.colors.blush ? 0.4 : e === 'blushing' ? 0.5 : e === 'laughing' || e === 'happy' ? 0.12 : 0.08} />}
+      {f.makeup?.bindi && <Bindi h={h} lay={lay} b={f.makeup.bindi} />}
+      {f.makeup?.gems && <FaceGems h={h} gems={f.makeup.gems} />}
       <About at={[0, mouthY, mz]} k={[lay.mouthW * lay.mouthScale, lay.mouthScale, lay.mouthScale]}>
         <Mouth h={h} p={f.mouth} y={mouthY} lip={lipColor} skin={skin} e={e} lipPierce={f.piercings.lip} tonguePierce={f.piercings.tongue} />
       </About>
@@ -257,8 +256,15 @@ function Eyes({ f, ex, ey: eyM, er: erM, lay }: { f: FaceProps; ex: number; ey: 
   // Bright, wide-awake eyes by default (lids sit a little higher than the raw catalogue value).
   const open = (e === 'surprised' ? Math.min(p.open, -1.05) : e === 'angry' ? p.open + 0.32 : e === 'sad' || e === 'crying' ? p.open + 0.24 : e === 'tongue' ? p.open + 0.1 : p.open) - 0.14;
   const lower = e === 'happy' || e === 'blushing' || e === 'tongue' ? p.lower - 0.5 : e === 'angry' ? p.lower - 0.45 : p.lower;
-  const lid = f.colors.shadow ? mix(skin, f.colors.shadow, 0.62) : skin;
-  const liner = f.colors.liner ?? '#1a1110';
+  // makeup (sumanova-us-115): the lid takes the eyeshadow style's lid colour, so lid and skin read as one
+  const mk = f.makeup, es = mk?.eyeshadow;
+  const lid = es
+    ? mix(skin, (es.style === 'cutcrease' || es.style === 'halo' ? es.c2 ?? '#f2dcc0' : es.c1 ?? f.colors.shadow ?? '#8a5a6a'), (es.style === 'crease' || es.style === 'graphic' ? 0.3 : es.style === 'wash' ? 0.4 : 0.75) * es.amount)
+    : f.colors.shadow ? mix(skin, f.colors.shadow, 0.62) : skin;
+  const liner = mk?.liner?.color ?? f.colors.liner ?? '#1a1110';
+  // a makeup liner style replaces the lash variant's built-in liner / wing (lash strands stay)
+  const lashP = linerLash(f.lashes, mk?.liner);
+  const kajal = mk?.kajal;
   useFrame(({ clock }) => {
     const t = clock.getElapsedTime() + seed;
     const ph = t % 4.6;
@@ -332,8 +338,8 @@ function Eyes({ f, ex, ey: eyM, er: erM, lay }: { f: FaceProps; ex: number; ey: 
                         <SkinMat color={skin} />
                       </mesh>
                       <mesh rotation={[Math.PI / 2, 0, 0]}>
-                        <torusGeometry args={[er * 1.062, 0.0032, 6, 32, Math.PI]} />
-                        <meshStandardMaterial color={lidEdge} roughness={0.7} transparent opacity={0.7} />
+                        <torusGeometry args={[er * 1.062, 0.0032 + (kajal?.lower ?? 0) * 0.0035, 6, 32, Math.PI]} />
+                        <meshStandardMaterial color={kajal?.lower ? mix(lidEdge, kajal.color, Math.min(1, 0.4 + kajal.lower)) : lidEdge} roughness={0.7} transparent opacity={kajal?.lower ? 0.92 : 0.7} />
                       </mesh>
                     </group>
                     {f.lashes && f.lashes.bottom > 0 && <LowerLashes er={er} s={s} p={f.lashes} color={liner} lower={lower} />}
@@ -349,11 +355,11 @@ function Eyes({ f, ex, ey: eyM, er: erM, lay }: { f: FaceProps; ex: number; ey: 
                   </mesh>
                   {!closed && (
                     <mesh rotation={[Math.PI / 2, 0, 0]}>
-                      <torusGeometry args={[er * 1.075, 0.0062 + (f.lashes?.liner ?? 0.2) * 0.006, 8, 32, Math.PI]} />
-                      <meshStandardMaterial color={liner} roughness={0.6} />
+                      <torusGeometry args={[er * 1.075, 0.0062 + (lashP?.liner ?? 0.2) * 0.006 + (kajal?.upper ?? 0) * 0.003, 8, 32, Math.PI]} />
+                      <meshStandardMaterial color={kajal?.upper ? mix(liner, kajal.color, kajal.upper) : liner} roughness={0.6} />
                     </mesh>
                   )}
-                  {!closed && f.lashes && <UpperLashes er={er} s={s} p={f.lashes} color={liner} />}
+                  {!closed && lashP && <UpperLashes er={er} s={s} p={lashP} color={liner} double={mk?.liner?.style === 'double'} />}
                 </group>
               </group>
               {/* lid fold: a crease line, or a hooded skin overhang; monolids have neither */}
@@ -415,7 +421,7 @@ const lashHash = (i: number) => {
   return x - Math.floor(x);
 };
 
-function UpperLashes({ er, s, p, color }: { er: number; s: number; p: LashP; color: string }) {
+function UpperLashes({ er, s, p, color, double = false }: { er: number; s: number; p: LashP; color: string; /** a second, parallel wing (makeup liner 'double') */ double?: boolean }) {
   const geo = useMemo(() => {
     const n = Math.round(9 + p.density * 13);
     const curl = p.curl ?? 0.5, outer = p.outer ?? 0.3, clump = p.clump ?? 0, wisp = p.wisp ?? 0, thick = p.thick ?? 1;
@@ -458,9 +464,14 @@ function UpperLashes({ er, s, p, color }: { er: number; s: number; p: LashP; col
       const base = new THREE.Vector3(Math.cos(a) * R, 0, Math.sin(a) * R);
       const tip = base.clone().add(new THREE.Vector3(s * er * p.wing * 0.9, er * p.wing * p.wingUp, -er * 0.15));
       parts.push(taperTube([base, base.clone().lerp(tip, 0.5), tip], { radius: (k) => (0.005 + p.liner * 0.003) * (1 - k * 0.9), flat: 0.5, radial: 5, segments: 6 }));
+      if (double) {
+        const lift = new THREE.Vector3(0, er * 0.22, -er * 0.02);
+        const b2 = base.clone().lerp(tip, 0.2).add(lift), t2 = tip.clone().add(lift).add(new THREE.Vector3(s * er * 0.12, er * 0.08, 0));
+        parts.push(taperTube([b2, b2.clone().lerp(t2, 0.5), t2], { radius: (k) => (0.0035 + p.liner * 0.002) * (1 - k * 0.9), flat: 0.5, radial: 5, segments: 6 }));
+      }
     }
     return mergeGeo(parts);
-  }, [er, s, p]);
+  }, [er, s, p, double]);
   return (
     <mesh geometry={geo}>
       <meshStandardMaterial color={color} roughness={0.55} />

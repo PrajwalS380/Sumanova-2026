@@ -1,8 +1,8 @@
 import type { LucideIcon } from 'lucide-react';
-import { Baby, Brush, CircleDot, Crown, Ear, Eye, Footprints, Glasses, Gem, HardHat, Laugh, PersonStanding, Palette, Scissors, Shirt, ShoppingBag, Smile, Sparkles, Flower2, Wind, Drama, Hand, Ruler, Droplet, Ribbon, Snowflake } from 'lucide-react';
+import { Baby, Brush, CircleDot, Crown, Ear, Eye, Footprints, Glasses, Gem, HardHat, Laugh, PersonStanding, Scissors, Shirt, ShoppingBag, Smile, Sparkles, Flower2, Wind, Drama, Hand, Ruler, Droplet, Ribbon, Snowflake } from 'lucide-react';
 import type { ColorKey, Slot, TuneKey } from '../look/config';
 import type { ThumbFrame } from './thumbs';
-import { HAIR, EYES, BROWS, LIPS, SHADOW, BLUSH, CLOTH } from '../look/palettes';
+import { HAIR, EYES, BROWS, LIPS, CLOTH } from '../look/palettes';
 
 export type Mode = 'style' | 'face' | 'saved';
 
@@ -23,7 +23,7 @@ export interface Category {
   sliders?: { key: TuneKey; label: string; group?: 'Shape' | 'Structure' | 'Placement' | 'Asymmetry' }[];
   thumb: ThumbFrame;
   stage: 'full' | 'head' | 'upper' | 'feet';
-  special?: 'expression' | 'pose' | 'skin' | 'skinDetails' | 'age';
+  special?: 'expression' | 'pose' | 'skin' | 'skinDetails' | 'age' | 'makeup';
 }
 
 export const CATEGORIES: Category[] = [
@@ -37,8 +37,8 @@ export const CATEGORIES: Category[] = [
   { id: 'bag', mode: 'style', label: 'Bags', icon: ShoppingBag, slot: 'bag', color: { key: 'bag', palette: CLOTH, allowNone: true }, thumb: 'bag', stage: 'full' },
   { id: 'hat', mode: 'style', label: 'Hats', icon: HardHat, slot: 'hat', color: { key: 'hat', palette: CLOTH, allowNone: true }, thumb: 'head', stage: 'head' },
   { id: 'glasses', mode: 'style', label: 'Eyewear', icon: Glasses, slot: 'glasses', thumb: 'head', stage: 'head' },
-  { id: 'shadow', mode: 'style', label: 'Eyeshadow', icon: Brush, swatches: { key: 'shadow', palette: SHADOW, allowNone: true }, thumb: 'face', stage: 'head' },
-  { id: 'blush', mode: 'style', label: 'Blush', icon: Palette, swatches: { key: 'blush', palette: BLUSH, allowNone: true }, thumb: 'face', stage: 'head' },
+  // makeup studio (sumanova-us-115) — replaces the separate Eyeshadow and Blush colour pickers
+  { id: 'makeup', mode: 'style', label: 'Makeup', icon: Brush, special: 'makeup', thumb: 'face', stage: 'head' },
   { id: 'lipstick', mode: 'style', label: 'Lips', icon: Droplet, swatches: { key: 'lips', palette: LIPS, allowNone: true }, sliders: [{ key: 'mouthHeight', label: 'Mouth height' }, { key: 'mouthWidth', label: 'Mouth width' }, { key: 'mouthSize', label: 'Mouth size' }], thumb: 'face', stage: 'head' },
 
   // ---------------- Face & body
