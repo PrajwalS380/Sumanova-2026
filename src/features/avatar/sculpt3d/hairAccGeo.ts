@@ -38,6 +38,8 @@ const SCALE: Record<AccKind, number> = { claw: 1.35, snap: 1.6, barrette: 1.6, s
 function build(kind: AccKind, style: 0 | 1, a: AccAnchorIn, R: number): Piece[] {
   const out: Piece[] = [];
   const F = frame(a);
+  // on a tie, pieces sit on top of the gathered bundle (its measured radius), not inside it
+  if (a.k === 'tie') F.o.addScaledVector(F.y, a.w * 0.85);
   // small pieces are drawn a little larger than life so they read at avatar scale; the mesh cell
   // grows with them (same triangle count)
   const k = SCALE[kind];
@@ -81,10 +83,13 @@ function build(kind: AccKind, style: 0 | 1, a: AccAnchorIn, R: number): Piece[] 
     case 'scrunchie': {
       // a gathered fabric ring round the tie / braid end: a soft torus with puffs
       const n = v3(...a.n).normalize();
-      const c = v3(...a.at).addScaledVector(n, a.k === 'braidEnd' ? -0.05 * s : 0.01 * s);
-      const RR = a.w * (a.k === 'braidEnd' ? 1.25 : 1.1) + 0.03 * s, rr = (a.k === 'braidEnd' ? 0.032 : 0.048) * s;
+      const c = v3(...a.at).addScaledVector(n, a.k === 'braidEnd' ? -0.05 * s : 0);
+      const rr = (a.k === 'braidEnd' ? 0.032 : 0.05) * s;
+      // the tie anchor's size is the measured bundle radius: wrap just outside it
+      const RR = a.k === 'braidEnd' ? a.w * 1.25 + 0.03 * s : a.w + rr * 0.7;
       const rot = torusRot(n);
-      world([{ t: 'torus', c: [c.x, c.y, c.z], R: RR, r: rr, rot, bone: 0 }], 0);
+      // a soft round ring: a coarser mesh cell is enough (keeps it within the triangle budget)
+      out.push({ prims: [{ t: 'torus', c: [c.x, c.y, c.z], R: RR, r: rr, rot, bone: 0 }], tone: 0, a, cell: 1.45 });
       const q = new THREE.Quaternion().setFromUnitVectors(UP, n);
       const puffs: Prim[] = [];
       for (let i = 0; i < 10; i++) {
@@ -92,7 +97,7 @@ function build(kind: AccKind, style: 0 | 1, a: AccAnchorIn, R: number): Piece[] 
         const p = v3(Math.cos(th) * RR, 0, Math.sin(th) * RR).applyQuaternion(q).add(c);
         puffs.push({ t: 'sphere', c: [p.x, p.y, p.z], r: rr * 1.18, bone: 0 });
       }
-      world(puffs, style ? 1 : 0);
+      out.push({ prims: puffs, tone: style ? 1 : 0, a, cell: 1.45 });
       break;
     }
     case 'headband': {
@@ -139,8 +144,9 @@ function build(kind: AccKind, style: 0 | 1, a: AccAnchorIn, R: number): Piece[] 
     case 'gajra': {
       // a ring of buds: round the bun (bunTop), round the tail just past the tie, or round a braid end
       const n = v3(...a.n).normalize();
-      const centre = a.k === 'bunTop' ? v3(...a.at).addScaledVector(n, -1.07 * a.w) : v3(...a.at).addScaledVector(n, a.k === 'tie' ? 0.07 * s : -0.06 * s);
-      const rr = a.k === 'bunTop' ? a.w * 1.02 : a.w * 1.1 + 0.03 * s;
+      // a bun anchor's hairPivot is the bun centre: the ring goes round its widest part
+      const centre = a.k === 'bunTop' ? v3(...a.pivot).addScaledVector(n, -0.1 * a.w) : v3(...a.at).addScaledVector(n, a.k === 'tie' ? 0.02 * s : -0.06 * s);
+      const rr = a.k === 'bunTop' ? a.w * 1.02 : a.k === 'tie' ? a.w + 0.02 * s : a.w * 1.1 + 0.03 * s;
       const a1 = v3().crossVectors(n, UP);
       if (a1.lengthSq() < 1e-4) a1.set(1, 0, 0);
       a1.normalize();
@@ -174,8 +180,8 @@ function build(kind: AccKind, style: 0 | 1, a: AccAnchorIn, R: number): Piece[] 
       const at = v3(...a.at), d = v3(...a.d).normalize();
       if (style === 1) {
         // a metal cuff with a contrast rim
-        world([beadPrim(at.clone().addScaledVector(d, -0.03 * s), d, a.w * 1.25, s, 1.2)], 0);
-        world([{ t: 'torus', c: [at.x, at.y, at.z], R: a.w * 1.05, r: 0.008 * s, rot: torusRot(d), bone: 0 }], 1);
+        world([beadPrim(at.clone().addScaledVector(d, -0.03 * s), d, a.w * 0.98, s, 1.2)], 0);
+        world([{ t: 'torus', c: [at.x, at.y, at.z], R: a.w * 0.9, r: 0.008 * s, rot: torusRot(d), bone: 0 }], 1);
       } else {
         // one bead per braid end, alternating the two colours
         world([beadPrim(at.clone().addScaledVector(d, -0.03 * s), d, a.w * 1.2, s, 0.9)], (Math.round(a.at[0] * 1e3) & 1) as 0 | 1);
@@ -189,7 +195,11 @@ function build(kind: AccKind, style: 0 | 1, a: AccAnchorIn, R: number): Piece[] 
 /** a headband through the arc points, lifted onto the hair; style 1 adds a top knot */
 function headband(style: 0 | 1, pts: AccAnchorIn[], R: number): Piece[] {
   const s = R;
-  const P = pts.map((a) => v3(...a.at).addScaledVector(v3(...a.n), 0.022 * s));
+  // smooth the radius along the arc (no zig-zag in and out of the hair), never below a point's own surface,
+  // then lift by the band's thickness so it sits ON the hair
+  const r = pts.map((a) => Math.hypot(...a.at));
+  const rs = r.map((v, i) => Math.max(v, ((r[i - 1] ?? v) + 2 * v + (r[i + 1] ?? v)) / 4, Math.max(r[i - 1] ?? 0, r[i + 1] ?? 0) - 0.01 * s));
+  const P = pts.map((a, i) => v3(...a.at).normalize().multiplyScalar(rs[i] + 0.036 * s));
   const prims: Prim[] = [];
   for (let i = 0; i < P.length - 1; i++) {
     const end = i === 0 || i === P.length - 2;

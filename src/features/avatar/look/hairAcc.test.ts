@@ -77,6 +77,7 @@ describe('groom anchors', () => {
         expect([kind, items.length]).toEqual([kind, 1]);
         const g = hairAccGeometry(items, h.rx)!;
         const tris = g.index ? g.index.count / 3 : g.getAttribute('position').count / 3;
+        if (tris > 3200) console.log('TRIS', kind, style, tris, items[0].anchors.map((a) => a.w));
         expect([kind, style, tris <= 3200]).toEqual([kind, style, true]);
         expect(g.getAttribute('accSlot')).toBeTruthy();
       }

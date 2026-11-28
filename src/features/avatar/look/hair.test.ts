@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
-import { HAIRSTYLES, hairId, normalizeHairTune, tuneHair } from './hair';
+import { HAIRSTYLES, PLACES, hairControls, hairId, normalizeHairTune, tuneHair } from './hair';
 import { Groomer } from '../sculpt3d/groom';
 import { HEADS } from './face';
 import { headFromParams } from '../sculptV2';
@@ -76,3 +76,55 @@ describe('groom: edges and partings', () => {
     expect(inPart(g.dirAt(0.6, 0.7), 0.06)).toBe(false);
   });
 }, 60000);
+
+// sumanova-us-110: salon shaping and colour placement
+describe('hair tune: regions, messy / layers, salon colour', () => {
+  const long = HAIRSTYLES[hairId('Long straight')].p;
+  const buzz = HAIRSTYLES[hairId('Buzz cut')].p;
+  const rows = HAIRSTYLES[hairId('Cornrows')].p;
+  const pony = HAIRSTYLES[hairId('High ponytail')].p;
+
+  it('a region slider changes only its own region', () => {
+    const t = tuneHair(long, { top: 1 });
+    expect(t.top).toBeGreaterThan(long.top);
+    expect([t.side, t.back, t.fringeLen, t.tail]).toEqual([long.side, long.back, long.fringeLen, long.tail]);
+    const s = tuneHair(long, { sides: -1 });
+    expect(s.side).toBeLessThan(long.side);
+    expect([s.top, s.back]).toEqual([long.top, long.back]);
+    // back carries the ponytail with it
+    expect(tuneHair(pony, { back: 1 }).tail).toBeGreaterThan(pony.tail);
+    // never shorter than 35 %
+    expect(tuneHair(long, { top: -1, sides: -1, back: -1 }).top).toBeGreaterThanOrEqual(long.top * 0.35 - 1e-9);
+  });
+
+  it('a look with only `length` grows exactly as before, and no tune = the style itself', () => {
+    expect(tuneHair(long, undefined)).toEqual(long);
+    expect(tuneHair(long, {})).toEqual(long);
+    const a = tuneHair(long, { length: 0.5 });
+    const b = tuneHair(long, { length: 0.5, top: 0, sides: 0, back: 0, fringeLen: 0, messy: 0, layers: 0 });
+    expect(b).toEqual(a);
+  });
+
+  it('messy and layers move toward tousled / layered, clamped 0 … 1', () => {
+    expect(tuneHair(long, { messy: 1 }).messy).toBeGreaterThan(long.messy);
+    expect(tuneHair(long, { messy: -1 }).messy).toBeGreaterThanOrEqual(0);
+    expect(tuneHair(long, { layers: 1 }).layers).toBeLessThanOrEqual(1);
+    expect(tuneHair(long, { layers: 1 }).layers).toBeGreaterThan(long.layers);
+  });
+
+  it('hairControls hides sliders that make no sense', () => {
+    const b = hairControls(buzz), r = hairControls(rows), l = hairControls(long), p = hairControls(pony);
+    expect([b.top, b.sides, b.back, b.messy, b.layers]).toEqual([false, false, false, false, false]);
+    expect([r.sides, r.back]).toEqual([false, false]);
+    expect([l.top, l.sides, l.back, l.messy, l.layers]).toEqual([true, true, true, true, true]);
+    expect(p.messy).toBe(false); // tied styles: no messy / layers
+  });
+
+  it('normalizeHairTune clamps and drops the new fields', () => {
+    const n = normalizeHairTune({ top: 5, sides: -9, messy: 'x', place: 'moneypiece', placeAmt: 3, blend: -1, rootLen: 0.4, grey: 2 })!;
+    expect([n.top, n.sides, n.messy]).toEqual([1, -1, undefined]);
+    expect([n.place, n.placeAmt, n.blend, n.rootLen, n.grey]).toEqual(['moneypiece', 1, 0, 0.4, 1]);
+    expect(normalizeHairTune({ place: 'rainbow' })?.place).toBeUndefined();
+    for (const p of PLACES) expect(normalizeHairTune({ place: p })?.place ?? 'none').toBe(p);
+  });
+});

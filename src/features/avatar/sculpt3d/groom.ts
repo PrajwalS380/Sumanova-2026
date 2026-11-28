@@ -1693,18 +1693,51 @@ export class Groomer {
           out.push({ k: 'tie', at, n, d: n.clone(), w: 0.085 * R * (isBun ? 1.4 : 1), mo: still(T) });
         }
       }
-      for (const b of this.buns) {
-        const at = b.c.clone().addScaledVector(b.n, b.r * 0.92);
-        out.push({ k: 'bunTop', at, n: b.n.clone(), d: UP.clone(), w: b.r, mo: still(at) });
-      }
+      // the bun anchor keeps its centre in hairPivot; position / size are measured on the grown bun below
+      for (const b of this.buns) out.push({ k: 'bunTop', at: b.c.clone().addScaledVector(b.n, b.r * 0.92), n: b.n.clone(), d: UP.clone(), w: b.r, mo: still(b.c) });
       if (this.braidBun) {
-        const b = this.braidBun, at = b.c.clone().addScaledVector(b.n, 0.16 * R);
-        out.push({ k: 'bunTop', at, n: b.n.clone(), d: UP.clone(), w: b.r, mo: still(at) });
+        const b = this.braidBun;
+        out.push({ k: 'bunTop', at: b.c.clone().addScaledVector(b.n, 0.16 * R), n: b.n.clone(), d: UP.clone(), w: b.r, mo: still(b.c) });
       }
       for (const e of this.braidEnds.slice(0, 40)) out.push({ k: 'braidEnd', at: e.at.clone(), n: e.dir.clone(), d: e.dir.clone(), w: e.w, mo: e.mo });
     }
     // the outer hair surface along a direction (null = no hair there)
     const pos = geos.filter((g): g is THREE.BufferGeometry => !!g).map((g) => g.getAttribute('position').array as Float32Array);
+    // ties: the anchor sits just past the tie, sized by the gathered bundle actually grown there
+    for (const a of out.filter((x) => x.k === 'tie')) {
+      const c = a.mo.pivot.clone().addScaledVector(a.n, 0.15 * R), rs: number[] = [];
+      for (const arr of pos) {
+        for (let i = 0; i < arr.length; i += 3) {
+          const dx = arr[i] - c.x, dy = arr[i + 1] - c.y, dz = arr[i + 2] - c.z;
+          const along = dx * a.n.x + dy * a.n.y + dz * a.n.z;
+          if (Math.abs(along) > 0.02 * R) continue;
+          const r2 = dx * dx + dy * dy + dz * dz - along * along;
+          if (r2 < 0.09 * R * R * 4) rs.push(Math.sqrt(r2));
+        }
+      }
+      rs.sort((x, y) => x - y);
+      a.at = c;
+      if (rs.length > 20) a.w = Math.min(0.34 * R, Math.max(a.w, rs[Math.floor(rs.length * 0.9)]));
+    }
+    // buns: the top = how far the grown bun reaches along its axis; the radius = its widest girth
+    for (const a of out.filter((x) => x.k === 'bunTop')) {
+      const c = a.mo.pivot, ups: number[] = [], rads: number[] = [];
+      for (const arr of pos) {
+        for (let i = 0; i < arr.length; i += 3) {
+          const dx = arr[i] - c.x, dy = arr[i + 1] - c.y, dz = arr[i + 2] - c.z;
+          const d2 = dx * dx + dy * dy + dz * dz;
+          if (d2 > 0.8 * R * R) continue;
+          const along = dx * a.n.x + dy * a.n.y + dz * a.n.z;
+          const perp = Math.sqrt(Math.max(0, d2 - along * along));
+          if (perp < 0.08 * R && along > 0) ups.push(along);
+          if (Math.abs(along) < 0.05 * R) rads.push(perp);
+        }
+      }
+      ups.sort((x, y) => x - y);
+      rads.sort((x, y) => x - y);
+      if (ups.length > 10) a.at = c.clone().addScaledVector(a.n, ups[Math.floor(ups.length * 0.95)]);
+      if (rads.length > 10) a.w = Math.min(0.6 * R, rads[Math.floor(rads.length * 0.9)]);
+    }
     const surface = (u: V, pct: number): number | null => {
       const n = this.scalp(u).normalize();
       const vals: number[] = [];
@@ -1747,7 +1780,7 @@ export class Groomer {
     // the headband arc: ear to ear over the front of the crown (sits snug: a lower percentile)
     for (let i = 0; i <= 10; i++) {
       const th = -1.3 + (i / 10) * 2.6;
-      scalpPlace('headbandArc', [Math.sin(th), Math.cos(th), 0.42 * Math.cos(th) + 0.08], false, 0.93);
+      scalpPlace('headbandArc', [Math.sin(th), Math.cos(th), 0.42 * Math.cos(th) + 0.08], false, 0.99);
     }
     if (!out.length) return null;
     const n = out.length;

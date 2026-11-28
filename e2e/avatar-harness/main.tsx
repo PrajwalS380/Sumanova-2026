@@ -63,6 +63,7 @@ if (q.get('presets')) {
       l.pick.hairAcc1 = a1 ?? null;
       l.pick.hairAcc2 = a2 ?? null;
     }
+    if (q.get('acccol')) l.color.hairAcc1 = l.color.hairAcc2 = '#' + q.get('acccol');
     if (q.get('accat')) {
       const [w1, w2] = q.get('accat')!.split(',') as AnchorK[];
       l.accAt = { ...(w1 ? { hairAcc1: w1 } : {}), ...(w2 ? { hairAcc2: w2 } : {}) };
