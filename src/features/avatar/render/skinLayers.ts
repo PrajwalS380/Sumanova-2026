@@ -156,21 +156,21 @@ vec3 skinLayers(vec3 base, vec3 p) {
     vec3 q = uAreaC[i].w > 0.5 ? vec3(abs(p.x), p.yz) : p;
     if (a.x < 1.5) {
       // freckles: scattered dots of several sizes (cells), darker toward the centre of the area
-      float sc = mix(260.0, 150.0, a.z);
+      float sc = mix(150.0, 85.0, a.z);
       vec3 cell = floor(q * sc);
       float h1 = slHash(cell), h2 = slHash(cell + 7.1);
       vec3 ctr = (cell + vec3(h1, h2, slHash(cell + 3.3))) / sc;
-      float r = (0.25 + 0.45 * h2) / sc;
-      float dot = (1.0 - smoothstep(r * 0.55, r, length(q - ctr))) * step(1.0 - a.y * 0.75, h1);
-      c = mix(c, base * vec3(0.66, 0.54, 0.46), dot * m * (0.55 + 0.35 * a.y));
+      float r = (0.22 + 0.3 * h2) / sc;
+      float fr = (1.0 - smoothstep(r * 0.55, r, length(q - ctr))) * step(1.0 - a.y * 0.75, h1);
+      c = mix(c, base * vec3(0.6, 0.47, 0.38), fr * m * (0.7 + 0.3 * a.y));
     } else if (a.x < 2.5) {
       // vitiligo: soft-edged depigmented patches (fbm threshold); a faint rosy border on deeper skin
       float n = slFbm(q * mix(26.0, 14.0, a.z) + 3.7);
       float t = 1.0 - a.y * 0.62;
-      float patch = smoothstep(t, t + 0.05, n) * m;
+      float pat = smoothstep(t, t + 0.05, n) * m;
       float edge = smoothstep(t - 0.04, t, n) * (1.0 - smoothstep(t, t + 0.05, n)) * m;
       vec3 pale = vec3(0.86, 0.72, 0.64);
-      c = mix(c, pale, patch * 0.92);
+      c = mix(c, pale, pat * 0.92);
       c = mix(c, c * vec3(1.06, 0.86, 0.84), edge * smoothstep(0.35, 0.05, lum) * 0.5);
     } else if (a.x < 3.5) {
       c = mix(c, c * vec3(1.08, 0.74, 0.74), m * a.y * 0.55);

@@ -89,3 +89,13 @@ describe('skin selection and marks in a look', () => {
     expect(spot.uMarkP.value[0].z).toBeGreaterThan(0.2);
   });
 });
+
+describe('skin layer shader', () => {
+  it('declares no GLSL ES 3.0 reserved words or shadowed built-ins (it compiled nowhere with `patch`)', async () => {
+    const { SKIN_LAYERS_FRAG } = await import('../render/skinLayers');
+    const RESERVED = ['patch', 'sample', 'input', 'output', 'filter', 'sizeof', 'cast', 'namespace', 'using', 'common', 'partition', 'active', 'superp', 'union', 'enum', 'typedef', 'template', 'this', 'resource', 'goto', 'inline', 'noinline', 'public', 'static', 'extern', 'external', 'interface', 'long', 'short', 'half', 'fixed', 'unsigned', 'asm', 'class', 'default', 'dot', 'length', 'mix', 'step', 'smoothstep', 'floor', 'fract', 'clamp', 'distance'];
+    const names = [...SKIN_LAYERS_FRAG.matchAll(/\b(?:float|int|bool|vec[234]|mat[234])\s+([A-Za-z_]\w*)/g)].map((m) => m[1]);
+    expect(names.length).toBeGreaterThan(10);
+    expect(names.filter((n) => RESERVED.includes(n))).toEqual([]);
+  });
+});
