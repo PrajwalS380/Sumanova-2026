@@ -37,7 +37,8 @@ export function emptyLayers(): SkinLayerUniforms {
   return { uMarkP: { value: v4(MAX_POINTS) }, uMarkC: { value: v4(MAX_POINTS) }, uMarkD: { value: v4(MAX_POINTS) }, uArea: { value: v4(MAX_AREAS) }, uAreaC: { value: v4(MAX_AREAS) }, uLay: { value: new THREE.Vector4(0.127, -0.025, -0.1, -0.205) }, uSpace: { value: new THREE.Vector4() } };
 }
 
-const DEFAULT_TONE: Partial<Record<SkinMark['k'], string>> = { mole: '#3a2218', beautySpot: '#24140f', birthmark: '#a8724e', scar: '' };
+// moles / beauty spots default to a deeper shade of the person's own skin (the shader), so they read on every depth
+const DEFAULT_TONE: Partial<Record<SkinMark['k'], string>> = { birthmark: '#a8724e' };
 
 /** a linear colour (vec4 rgb) from a hex */
 const lin = (hex: string) => new THREE.Color(hex);
@@ -45,8 +46,8 @@ const lin = (hex: string) => new THREE.Color(hex);
 /** where a preset spot sits on the head (layout-aware) and, for scars, its direction */
 function spotOf(area: string, h: HeadShape, lay: FaceLayout): { p: [number, number]; d?: [number, number] } | null {
   switch (area) {
-    case 'lipL': return { p: [0.05, lay.mouthY + 0.04] };
-    case 'lipR': return { p: [-0.05, lay.mouthY + 0.04] };
+    case 'lipL': return { p: [0.07, lay.mouthY + 0.06] };
+    case 'lipR': return { p: [-0.07, lay.mouthY + 0.06] };
     case 'cheekbone': return { p: [lay.ex + 0.05, lay.ey - 0.07] };
     case 'chin': return { p: [0.03, lay.mouthY - 0.075] };
     case 'underEye': return { p: [lay.ex + 0.035, lay.ey - lay.er - 0.022] };
@@ -99,7 +100,7 @@ export function packLayers(u: SkinLayerUniforms, marks: SkinMark[] | undefined, 
     for (const pt of pts) {
       if (np >= MAX_POINTS) break;
       const kind = PK[m.k as keyof typeof PK];
-      const r = m.k === 'mole' ? 0.004 + 0.009 * m.size : m.k === 'beautySpot' ? 0.0028 + 0.0035 * m.size : m.k === 'birthmark' ? 0.015 + 0.045 * m.size : 0.0016 + 0.0022 * m.size;
+      const r = m.k === 'mole' ? 0.004 + 0.009 * m.size : m.k === 'beautySpot' ? 0.0048 + 0.005 * m.size : m.k === 'birthmark' ? 0.015 + 0.045 * m.size : 0.0016 + 0.0022 * m.size;
       const len = m.k === 'scar' ? 0.02 + 0.05 * m.size : 0;
       const tone = m.tone ?? DEFAULT_TONE[m.k] ?? '';
       const c = tone ? lin(tone) : new THREE.Color(0, 0, 0);
@@ -165,12 +166,12 @@ vec3 skinLayers(vec3 base, vec3 p) {
       c = mix(c, base * vec3(0.6, 0.47, 0.38), fr * m * (0.7 + 0.3 * a.y));
     } else if (a.x < 2.5) {
       // vitiligo: soft-edged depigmented patches (fbm threshold); a faint rosy border on deeper skin
-      float n = slFbm(q * mix(26.0, 14.0, a.z) + 3.7);
-      float t = 1.0 - a.y * 0.62;
-      float pat = smoothstep(t, t + 0.05, n) * m;
-      float edge = smoothstep(t - 0.04, t, n) * (1.0 - smoothstep(t, t + 0.05, n)) * m;
-      vec3 pale = vec3(0.86, 0.72, 0.64);
-      c = mix(c, pale, pat * 0.92);
+      float n = slFbm(q * mix(11.0, 6.5, a.z) + 3.7);
+      float t = 0.78 - a.y * 0.4;
+      float pat = smoothstep(t, t + 0.09, n) * m;
+      float edge = smoothstep(t - 0.06, t, n) * (1.0 - smoothstep(t, t + 0.09, n)) * m;
+      vec3 pale = vec3(0.74, 0.56, 0.48);
+      c = mix(c, pale, pat * 0.9);
       c = mix(c, c * vec3(1.06, 0.86, 0.84), edge * smoothstep(0.35, 0.05, lum) * 0.5);
     } else if (a.x < 3.5) {
       c = mix(c, c * vec3(1.08, 0.74, 0.74), m * a.y * 0.55);
@@ -188,7 +189,7 @@ vec3 skinLayers(vec3 base, vec3 p) {
     if (D.w < 2.5) {
       // mole / beauty spot: a round dot with a soft rim
       float d = length(p - P.xyz) / P.w;
-      if (dot(tone, tone) < 1e-6) tone = base * 0.32;
+      if (dot(tone, tone) < 1e-6) tone = base * (D.w < 1.5 ? 0.28 : 0.2);
       c = mix(c, tone, (1.0 - smoothstep(0.7, 1.0, d)) * amt);
     } else if (D.w < 3.5) {
       // birthmark: an irregular, soft patch

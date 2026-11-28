@@ -213,13 +213,13 @@ shape + structure → `headFromParams(p, tune, fem)` (`HeadShape.top` = forehead
 `render/faceLayout.ts` (Face, glasses via eyeMetrics, sculpted nose via head job `nl`). Studio: `editor/TuneSliders.tsx`
 (live preview, sculpt keys debounced 150 ms, one undo step per drag, double-tap = 0, Reset face per group, 3/4 camera
 `head34` for depth keys). Selfie fills 7 sliders (±0.6). Harness `&tune=<json>` / `&tunes=a|b`.
-Skin (us-113, in progress): `SkinMat` base colour is calibrated (`SKIN_CAL` table in render/Face.tsx, measured with
+Skin (us-113): `SkinMat` base colour is calibrated (`SKIN_CAL` table in render/Face.tsx, measured with
 `node e2e/skin-accuracy.e2e.cjs` — lit cheek vs swatch ΔE2000, fails ≥ 6; was mean 7.6 / worst 11.1, now 2.3 / 4.5;
 re-measure if lights change). Palette `SKIN2` (24 depths × cool/neutral/warm/olive, `skinTone`, `fitSkinSel`),
 `look.skinSel` restores the picker; `look.skinMarks` (look/skin.ts, ≤ 24, opt-in) rendered by `render/skinLayers.ts`
 (UV-free shader on the rest position; `pickSurfacePoint` / AvatarStage `onSkinPick` for tap-to-place). Harness
-`&skins=a|b`, `&skinsel=<json>`, `&marks=<json>`, `?skinList=1`. Still to do: mark review sheets, undertone sheet,
-starter re-render.
+`&skins=a|b`, `&skinsel=<json>`/`&skinsels`, `&marks=<json>`/`&markss`, `?skinList=1`. GLSL: never name a variable `patch`,
+`sample`, `input`… (WebGL2 reserved — test in look/skin.test.ts).
 
 ## Sandbox limits (this cloud environment)
 Outbound network to supabase.co / vercel.app is blocked from the shell; use Supabase MCP (`execute_sql`) and Vercel
