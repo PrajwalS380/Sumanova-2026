@@ -1,29 +1,175 @@
-SUMANOVA — AVATAR USER STORY (prompt-style)
-PART 3 — EYES, BROWS & LASHES
-Baseline: build-103
+SUMANOVA — AVATAR USER STORY (detailed prompt)
+PART 3 — EYES, BROWS & LASHES (1/5)
+Baseline: build-103 (code as of SUM-202601 @ b2c3596: SCULPT_VERSION 108, snv-thumbs-v41)
+Build order (eyes): us-116 → us-117 → us-118 → us-119 → us-120.
+  Depends on: us-112 `faceLayout()` (eye position/size live there — this story changes the
+  DEFAULT eye proportions inside faceLayout, it does not add a second copy). If us-112 is
+  not built yet: build faceLayout's eye part here exactly as us-112 describes (ex, ey, er,
+  per-side values) and let us-112 extend it — never two copies.
+  Provides for later stories — build these as reusable pieces:
+    - ONE eye material (`EyeMat`, step 2) with uniforms for gaze/pupil/lid shadow —
+      us-117 (eye motion: saccades, look-at, squint, pupil dilation) drives its uniforms
+      and the eye group rotation; it must not rebuild the eye.
+    - the procedural iris (step 3) with a pattern hook (`uIrisPattern`, `uIrisColL/R`) —
+      us-118 (iris variety, heterochromia, fun lenses) adds patterns through it.
+    - the lid-contact-shadow input (`uLidUpper`, `uLidLower`) — us-120 (lid & lash
+      geometry) feeds it from its new lid shapes.
+  Not here: eye motion (us-117), iris patterns / heterochromia (us-118), brows (us-119),
+  lid folds, lashes, under-eye shape (us-120), eye makeup (us-115).
 
-sumanova-us-116 · EYES 1/5 · Big, alive, expressive eyes
-STORY:  As a user, I want bright, expressive eyes with depth, so my avatar feels alive.
-TODAY:  Eyes look small, close together and glassy-doll in build-103.
-PROMPT: Rebalance render/Face.tsx eye metrics (size, spacing, height) for the cartoon-real
-        style; add a procedural iris shader (radial fibres, collarette, limbal ring, depth
-        parallax), wet waterline, lid thickness, contact shadow from the upper lid onto the
-        eyeball, and one catchlight aligned to the key light.
-ACCEPT: - Face thumbnails of all 12 starters read as "bright eyes" in a 5-person review.
-        - Iris detail visible at full-body zoom; no aliasing shimmer.
-WIN:    Eyes with real depth and life vs Bitmoji's flat drawn eyes.
+=========================================================================================
+sumanova-us-116 · Big, alive, expressive eyes — depth, sparkle and the right proportions
+=========================================================================================
 
-RULES (apply to this story):
+USER STORY
+  As a SUMANOVA user, I want my avatar's eyes to be bright, warm and full of life — the
+  right size and spacing for a friendly cartoon face, a detailed iris with real depth, wet
+  sparkle and a natural catch-light — so people connect with my avatar instantly and it
+  looks more alive than any Bitmoji's flat drawn eyes.
+
+WHY (what the app has today — render/Face.tsx Eyes())
+  - Proportions: in build-103 the eyes read small, close-set and doll-like/glassy
+    (er = 0.071 · size, ex = 0.127 · rx/0.35, ey = −0.025 — the same in Face.tsx and
+    Figure.tsx eyeMetrics()).
+  - Each eye is ~8 stacked meshes: an eyeball sphere, four spherical caps for limbal ring,
+    iris, inner ring and pupil, two catch-light spheres (meshBasicMaterial, fixed
+    positions), a pink inner-corner sphere — plus the lids. ≈ 20+ draw calls per face for
+    the eyes alone, z-fighting risk between the caps, a flat single-colour iris.
+  - Catch-lights are fixed white blobs that don't follow the studio key light; the sclera
+    is pure bright white (#fbf8f4 with emissive), which reads "glassy doll".
+  - No contact shadow where the upper lid meets the eyeball — the eye looks pasted on.
+
+-----------------------------------------------------------------------------------------
+PROMPT (paste this to Claude)
+-----------------------------------------------------------------------------------------
+Implement sumanova-us-116 in the SUMANOVA repo (branch SUM-202601). Read CLAUDE.md first.
+Scope: render/Face.tsx (Eyes), a new render/eyeMat.ts, render/faceLayout.ts (eye defaults,
+from us-112), render/Figure.tsx / Accessories.tsx (glasses must still fit), look/face.ts
+(EYE_SHAPES size defaults only), the harness, tests. Do not touch lids/lashes geometry,
+brows, iris patterns or eye motion (later stories).
+
+1) PROPORTIONS — faceLayout (eye defaults)
+   a. Rebalance the base eye metrics for the cartoon-real style: eyes ~12–18 % larger
+      (er), spaced a little wider (ex: about one eye-width between the eyes), sitting
+      slightly lower (ey) so the forehead/eye/mouth thirds read friendly. Tune by
+      screenshot on all 10 eye families × 3 face shapes (Oval, Round, Long) and the 12
+      starters; keep each family's character (Doe biggest, Monolid/Hooded calmer).
+   b. Guard rails (reuse us-112's): eyes never touch the brows, nose bridge or each other
+      at slider extremes.
+   c. Everything that positions eyes reads faceLayout: Face.tsx, glasses (Accessories.tsx),
+      brow piercings (Jewelry.tsx), DeepSet shading, ClosedEye, Tears. Delete
+      Figure.tsx eyeMetrics() duplicates if us-112 hasn't already.
+   d. Update us-112's "zero tune = old constants" test to the NEW base constants (this
+      story owns the change of defaults; zero tune still means "no user adjustment").
+
+2) ONE EYE MATERIAL — new render/eyeMat.ts (`EyeMat`)
+   a. Replace the eyeball + 4 caps + catch-light spheres with ONE sphere (er, 48×32) using a
+      custom material (MeshPhysicalMaterial + onBeforeCompile, WebGL1-safe) that computes in
+      the fragment shader, in eye-local direction space:
+        sclera  : warm off-white (≈ #f4efe8), slightly darker and rosier toward the edges
+                  and corners (no veins), soft
+        limbal ring, iris, collarette, pupil (see step 3)
+        cornea  : a smooth glossy dome — clearcoat 1, low roughness — so environment and
+                  the key light reflect on it
+      Keep a separate tiny cornea/tear-film dome only if needed for the highlight shape;
+      target ≤ 2 meshes per eye (eyeball + optional dome) instead of 8.
+   b. Uniforms (all documented for us-117/us-118/us-120):
+        uIrisCol (+ uIrisColL/uIrisColR for us-118), uIrisRadius (from EyeP.iris),
+        uPupil (size), uRing (EyeP.ring), uIrisPattern (0 = natural — the only value
+        this story uses), uLidUpper / uLidLower (lid angles for the contact shadow),
+        uCatch (catch-light direction in view space, step 4), uGaze (reserved for us-117)
+   c. The pink inner corner (caruncle) becomes a small sculpted wedge shape matching the
+      eye corner (not a sphere), skin-tinted pink; waterline: a thin wet pink-beige band
+      along the lower lid edge (shared with us-115 kajal — kajal paints over it).
+
+3) PROCEDURAL IRIS — inside EyeMat
+   - Radial fibres (two noise octaves along angle, varying with radius), a lighter
+     collarette ring at ≈ 0.45 of the iris radius, a few soft crypts, a darker limbal ring
+     (strength = EyeP.ring), slight brightness toward the pupil (existing `inner` idea).
+   - Fake depth: parallax-offset the iris by the view direction (iris sits ~0.25·er behind
+     the cornea) so the iris "moves" behind the glossy cornea as the head turns.
+   - Works for every eye colour in the EYES palette (dark brown must still show texture,
+     not flat black; light blue/grey must not look washed out). Per-eye colour already
+     wired (uIrisColL/R) for us-118.
+
+4) CATCH-LIGHTS & SPARKLE
+   - One main catch-light derived from the studio key light direction (AvatarStage key at
+     [2.2, 3.6, 3.4]) transformed to view space each frame — so both eyes show it on the
+     same side and it stays plausible when the head turns; a smaller secondary from the
+     fill light. Size stays constant on screen (readable in 160 px thumbnails) and it
+     never sits over the pupil centre.
+   - Thumbnails / captures (different canvases) must get the same catch-light (pass the
+     light direction as a material uniform, not from scene lookup).
+   - Closed eyes (sleeping, laughing, wink) unchanged.
+
+5) LID CONTACT SHADOW
+   - Soft occlusion band on the eyeball under the upper lid edge and a fainter one above
+     the lower lid, driven by uLidUpper/uLidLower (today's lid rotations from Eyes();
+     us-117 blinks and us-120 lid shapes update the same uniforms). This makes the eye
+     sit INSIDE the face.
+
+6) EXPRESSIONS
+   - Keep today's expression rules (surprised: wider + smaller pupil; angry/sad lid
+     angles). Add a gentle "smile squint" lift of the lower lid for happy/laughing if not
+     already present (us-117 will animate it; here it's the static pose).
+
+7) HARNESS — e2e/avatar-harness/main.tsx
+   - Reuse existing params (&skin, &tune, &expr, &turns …); add &eyecol=<hex> if missing.
+   - Review sheets: (a) 10 eye families front (frame=face) before/after; (b) 12 starters
+     face crops before/after; (c) 8 eye colours incl. darkest brown and lightest blue;
+     (d) 3/4 turn (&turns=0.6) to show iris parallax and catch-light consistency;
+     (e) 160 px thumbnail strip to prove readability.
+
+8) CACHES
+   - Eye rendering is not a worker job: no SCULPT_VERSION bump.
+   - Bump the snv-thumbs-vN store by one from its CURRENT value (was v41 when written) —
+     every face thumbnail changes. Never reuse a number.
+   - Re-render the 12 starter pictures (e2e/preset-images.e2e.cjs) and get owner sign-off.
+
+-----------------------------------------------------------------------------------------
+ACCEPTANCE CRITERIA (attach sheets)
+-----------------------------------------------------------------------------------------
+ A1 The 12 starters' eyes read bright, warm and friendly (owner sign-off on before/after);
+    not glassy, not tiny, not bug-eyed; each eye family keeps its character.
+ A2 Iris texture visible at full-face zoom for all eye colours; parallax visible on a
+    3/4 turn; no z-fighting or shimmering (old stacked caps removed).
+ A3 Catch-lights: same side in both eyes, follow the key light, readable at 160 px,
+    identical in thumbnails, studio and captures.
+ A4 Lid contact shadow present at rest, in blinks and in every expression; closed-eye
+    expressions unchanged.
+ A5 Glasses (all 10 frames), brow piercings, tears and deep-set shading still sit right.
+ A6 Performance: ≤ 2 eye meshes per eye (from ~8); face draw calls reduced; studio and Map
+    with several avatars stay smooth on a mid-range phone.
+ A7 Quality gates: npm run typecheck, npm test, npm run build green.
+
+-----------------------------------------------------------------------------------------
+TESTS TO ADD
+-----------------------------------------------------------------------------------------
+ - faceLayout: new eye defaults; guard rails hold for random extreme tunes.
+ - eyeMat: uniform set documented (unit test that the material exposes uIrisColL/R,
+   uIrisPattern, uLidUpper, uLidLower, uGaze, uCatch) so us-117/118/120 can rely on them.
+ - Face render smoke test (testing-library + r3f test renderer or a mesh-count helper):
+   ≤ 2 eye meshes per eye.
+
+-----------------------------------------------------------------------------------------
+OUT OF SCOPE (other stories)
+-----------------------------------------------------------------------------------------
+ - Eye motion, saccades, look-at, blink timing, pupil dilation (us-117); iris patterns,
+   heterochromia, fun lenses (us-118); brows (us-119); lid folds, lash geometry, mascara,
+   under-eye shape (us-120); eye makeup (us-115); face sliders (us-112).
+
+-----------------------------------------------------------------------------------------
+RULES
+-----------------------------------------------------------------------------------------
  - Original only: no Snapchat/Bitmoji assets, names, layouts, logos or yellow; no brands.
- - ₹0: free / open-source only; everything procedural or made in-house; no paid assets.
- - Smooth on a mid-range Android phone: geometry built in the worker (sculpt3d/async.ts),
-   cached; keep per-avatar triangles within the agreed budget; reduce-motion and data saver
-   respected; ≤ 8 canvases per harness page.
- - Saved avatars must keep working: never shift variant ids; extend normalizeLook() for any
-   new field; old looks get sensible defaults.
- - Bump SCULPT_VERSION (sculpt3d/jobs.ts) when a builder output changes and snv-thumbs-vN
-   (editor/thumbs.tsx) when the rendered look changes; re-render starter pictures
-   (e2e/preset-images.e2e.cjs); re-run the duplicate checker (?dupes=<slot>) for new catalogues.
+ - ₹0: procedural shaders only; no paid assets or textures.
+ - Smooth on a mid-range Android phone; WebGL1-safe shaders; ≤ 8 canvases per harness page.
+ - Never shift eye variant ids; old looks keep their eye choices (they will look better,
+   by design).
  - Verify visually in the harness (npx vite --config vite.avatar-test.config.ts, port 5199)
-   with before/after screenshots; npm run typecheck, npm test, npm run build stay green.
- - New UI text → tools/i18n TSV line + rebuild (en/hi/kn/ta/te).
+   before claiming done; restart the harness if a change doesn't show.
+ - Commit as PrajwalS380 <181549311+PrajwalS380@users.noreply.github.com> on SUM-202601,
+   with the story id `sumanova-us-116` in the message, no model names; `[skip ci]` for
+   in-progress pushes, the final story commit must change a non-docs file (CLAUDE.md);
+   after pushing, share the Android SUMANOVA.apk and iPhone SUMANOVA-unsigned.ipa links
+   from the new build-N release.
