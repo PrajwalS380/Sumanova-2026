@@ -49,7 +49,7 @@ vec3 salon(float t, float rnd, vec3 pos) {
   // salt & pepper: whole silver locks plus a little silver everywhere (roots + lengths)
   float frac = uGrey < 0.8 ? uGrey * 0.75 : mix(0.6, 1.0, (uGrey - 0.8) / 0.2);
   float g = (0.12 * uGrey + (1.0 - 0.12 * uGrey) * step(rnd, frac)) * (1.0 - 0.5 * smoothstep(0.8, 1.0, t));
-  c = mix(c, vec3(0.74, 0.74, 0.77) * (0.88 + 0.24 * fract(rnd * 7.31)), g);
+  c = mix(c, vec3(0.67, 0.67, 0.7) * (0.88 + 0.24 * fract(rnd * 7.31)), g);
   // placement of the accent colour, by where the lock grows (its scalp root), not lock-random
   vec3 r = vHairRootP / uHR;
   float a = uPlaceAmt;
