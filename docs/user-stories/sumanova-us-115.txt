@@ -1,30 +1,196 @@
-SUMANOVA — AVATAR USER STORY (prompt-style)
-PART 2 — FACE SHAPE & BONE STRUCTURE
-Baseline: build-103
+SUMANOVA — AVATAR USER STORY (detailed prompt)
+PART 2 — FACE SHAPE & BONE STRUCTURE (5/5)
+Baseline: build-103 (code as of SUM-202601 @ ff2ce6e: SCULPT_VERSION 108, snv-thumbs-v41)
+Build order (face): us-111 → us-112 → us-113 → us-114 → us-115 (this story is last).
+  Depends on (hard — build them first, do not re-create them here):
+    - us-113: `SkinLayers` in the skin material (all painted makeup = NEW LAYER KINDS) and
+      `pickSurfacePoint` (placing face gems / paint); the depth + undertone skin model
+      (makeup shades adapt to it).
+    - us-111: `faceRelief` lobes (contour / highlight follow the real cheekbone, jaw and
+      nose positions); us-112: `faceLayout()` (eye, brow, nose, mouth positions).
+  Uses if present (soft): us-114 `exprWeights` (glitter / highlight catch the light more
+  when smiling — skip if absent); us-110 / us-107 hair anchors (`partFront`, part line) for
+  sindoor — fall back to the hairline centre if absent.
+  Provides for later stories:
+    - `look.makeup` object — us-130 (lip finishes) ADDS `makeup.lips` to it; this story
+      does NOT add lip finishes or lip liner (lip COLOUR stays in the existing Lips control).
+    - eyeliner/kajal layer — us-120 (lids & lashes) keeps lash strands; the lash variant's
+      own built-in liner/wing is drawn only when no makeup eyeliner is chosen (step 3c).
+  Not here: face tattoos (us-140), maang tikka / matha patti / nose jewellery (us-179,
+  us-122), lip finishes (us-130).
 
-sumanova-us-115 · FACE 5/5 · Makeup studio
-STORY:  As a user, I want full makeup and Indian looks (kajal, bindi, festival paint), so I
-        can dress my avatar's face for every occasion.
-TODAY:  Eyeshadow, blush and lip colour only.
-PROMPT: Add a Makeup category with layers: foundation finish (matte/dewy glow via roughness),
-        contour, highlighter, eyeshadow placement (lid / crease / smoky / cut-crease /
-        graphic), eyeliner styles, kajal (upper/lower), bindi (20 shapes/colours), sindoor,
-        face gems, festival/sports face paint (original designs, flag colours), glitter.
-        Store as look.makeup (normalised); render as decals on the head mesh.
-ACCEPT: - 8 layers combine without z-fighting; each has ≥ 10 options; all saved/restored.
-WIN:    Culture-aware makeup (bindi, kajal, sindoor) Bitmoji doesn't offer.
+=========================================================================================
+sumanova-us-115 · Makeup studio — everyday to bridal, kajal, bindi, sindoor, face paint
+=========================================================================================
 
-RULES (apply to this story):
- - Original only: no Snapchat/Bitmoji assets, names, layouts, logos or yellow; no brands.
- - ₹0: free / open-source only; everything procedural or made in-house; no paid assets.
- - Smooth on a mid-range Android phone: geometry built in the worker (sculpt3d/async.ts),
-   cached; keep per-avatar triangles within the agreed budget; reduce-motion and data saver
-   respected; ≤ 8 canvases per harness page.
- - Saved avatars must keep working: never shift variant ids; extend normalizeLook() for any
-   new field; old looks get sensible defaults.
- - Bump SCULPT_VERSION (sculpt3d/jobs.ts) when a builder output changes and snv-thumbs-vN
-   (editor/thumbs.tsx) when the rendered look changes; re-render starter pictures
-   (e2e/preset-images.e2e.cjs); re-run the duplicate checker (?dupes=<slot>) for new catalogues.
+USER STORY
+  As a SUMANOVA user (of any gender), I want a real makeup studio for my avatar — a
+  natural or dewy finish, contour and highlight, eyeshadow in different placements,
+  eyeliner styles, kajal, a bindi, sindoor, face gems, glitter and festival / sports face
+  paint, plus one-tap looks like "Everyday", "Party" or "Bridal" — so my avatar can match
+  my style and every occasion and festival, which Bitmoji's basic colour picks can't.
+
+WHY (what the app has today)
+  - Three colour-only controls in the Style tab: Eyeshadow (colour.shadow → the upper lid
+    mesh is tinted mix(skin, shadow, 0.62)), Blush (colour.blush → one soft round decal per
+    cheek), Lips (colour.lips). Liner colour sits under Lashes (colour.liner).
+  - No placement (crease, smoky, cut-crease), no eyeliner styles beyond each lash variant's
+    built-in liner/wing, no kajal, no contour/highlight, no finish (matte/dewy), no bindi,
+    sindoor, gems, glitter or face paint.
+
+-----------------------------------------------------------------------------------------
+PROMPT (paste this to Claude)
+-----------------------------------------------------------------------------------------
+Implement sumanova-us-115 in the SUMANOVA repo (branch SUM-202601). Read CLAUDE.md first and
+confirm us-111, us-112, us-113 (and us-114 if built) are in place. Scope: look/config.ts,
+a new look/makeup.ts (catalogues + presets), render/skinLayers.ts (new kinds),
+render/Face.tsx (lid / lower-lid / liner wiring, bindi + gems), render/SkinMat
+(finish), editor/categories.ts + AvatarStudio.tsx (Makeup panel), the harness, tests, i18n.
+
+1) DATA — look/config.ts + look/makeup.ts
+   Add optional, normalised `look.makeup` (undefined → today's look exactly):
+     finish     : 'natural' | 'matte' | 'dewy' | 'glow'
+     contour    : 0…1            highlight : 0…1 (+ shimmer 0…1)
+     blush      : { style: 'apples' | 'lifted' | 'draped' | 'nose' ; amount }   (colour = existing colour.blush)
+     eyeshadow  : { style: 'lid' | 'crease' | 'smoky' | 'cutcrease' | 'halo' | 'graphic' | 'wash';
+                    c1, c2?: hex; amount; shimmer 0…1 }   (c1 defaults to existing colour.shadow)
+     liner      : { style: 'none' | 'tight' | 'classic' | 'wing' | 'cat' | 'double' | 'graphic' | 'smudged';
+                    color; thick 0…1 }                     (color defaults to existing colour.liner)
+     kajal      : { upper: 0…1; lower: 0…1; smudge: 0…1; color }
+     bindi      : { shape: 'none' | 'dot' | 'drop' | 'long' | 'crescent' | 'stone' | 'tilak'; color; size; y −1…1 }
+     sindoor    : 0…1           (red in the hair parting)
+     gems       : [{ at: [x,y,z]; size; color }]  (≤ 12)
+     glitter    : { area: 'none' | 'lids' | 'cheekbones' | 'freckles' | 'temples'; amount; color }
+     paint      : { design: id | 'none'; c1; c2; c3; amount }
+     lips       : reserved for us-130 — do not use here
+   Keep colour.shadow / colour.blush / colour.liner / colour.lips working exactly as today
+   (they become the defaults of the new controls). normalizeLook clamps / validates every
+   field and caps the gem list.
+
+2) FACE MAKEUP LAYERS — render/skinLayers.ts (us-113 system, UV-free, head-local)
+   a. finish: changes only roughness / sheen / clearcoat of the face skin (matte → rougher,
+      dewy → soft clearcoat, glow → + highlight on the high planes). Never changes the skin
+      tone (the us-113 accuracy check must still pass with finish 'natural').
+   b. contour: soft cool-brown shading under the cheekbone (us-111 underCheek lobe), along
+      the jaw, temples and nose sides; highlight: light on cheekbone tops, nose bridge,
+      brow bone, cupid's bow, with optional shimmer (view-dependent sparkle, cheap hash).
+      Shades derived from the skin depth/undertone so they suit every skin.
+   c. blush styles: apples (today's position), lifted (towards the temples), draped (onto
+      the temples), nose (across nose + cheeks). Amount 0 = no blush; with makeup undefined
+      the existing Blush decal stays exactly as today.
+   d. glitter: sparkle points in the chosen area, density by amount, sparkles only in light.
+   e. paint: 12 ORIGINAL face-paint designs as soft-edged stencil shapes projected onto the
+      face from the front: tricolour cheek stripes (sports / national days), two-colour
+      team stripes, Holi colour splashes, rangoli dot pattern, Diwali diya on the cheek,
+      hearts, stars, freckle-dots, whiskers, butterfly, lightning bolt, sun & moon. Three
+      colours each (c1–c3). No brand, team or club logos.
+
+3) EYES — render/Face.tsx
+   a. Eyeshadow is drawn on the upper-lid meshes (they are separate eye-group meshes): give
+      their SkinMat the same layers with a uniform matrix that maps lid-local → head-local
+      so lid and surrounding skin share one continuous pattern. Styles:
+        lid (= today's tint, the default), crease (deeper colour in the fold above the lid,
+        follows us-120 fold type when built), smoky (dark lid fading outward/up), cut-crease
+        (sharp edge at the fold, c2 on the lid), halo (light centre, dark corners), graphic
+        (a floating line above the crease), wash (sheer, wide).
+   b. Lower lash line: smudge / kajal colour on the lower lid edge (the existing lidEdge
+      torus) and a soft smudge band below it for 'smudged' / kajal.smudge.
+   c. Eyeliner: styles drawn as tapered tubes on the upper lid edge (reuse UpperLashes'
+      wing code); when makeup.liner.style is set (≠ 'none') it REPLACES the lash variant's
+      built-in liner thickness / wing for rendering, lash strands stay. 'tight' = waterline
+      only, 'double' = two parallel wings, 'graphic' = a floating second line.
+   d. Kajal: dark waterline (upper/lower) + optional smudge — a defining Indian look; works
+      on monolid, hooded and double-lid eyes.
+
+4) BINDI, SINDOOR, GEMS
+   - Bindi: small sculpted shapes (dot, drop, long, crescent, stone-with-gem, tilak line) at
+     the brow centre, faceLayout-based, size and height adjustable, placed on surfaceZ so
+     they sit on the skin; stone bindi uses a gem material.
+   - Sindoor: a red line along the hair parting from the hairline back ~4 cm, drawn on the
+     scalp under the hair locks (uses the groom's part / `partFront` anchor; no part → at
+     the hairline centre). Amount = length/opacity.
+   - Face gems: tap to place (us-113 pickSurfacePoint), tiny faceted gems on the skin,
+     move / resize / delete, ≤ 12.
+
+5) ONE-TAP LOOKS — look/makeup.ts presets
+   Everyday (natural, light blush, tight liner), Office (matte, soft contour, crease),
+   Party (glow, smoky, wing, highlight), Bold (graphic liner, cut-crease), Bridal – Indian
+   (glow, contour, gold-red cut-crease, kajal, stone bindi, sindoor, gems), Festival
+   (glitter, colour paint), Sports day (team-stripe paint), No makeup (clears everything).
+   A preset replaces only makeup fields, as ONE undo step; everything stays editable.
+   Makeup is available to every avatar regardless of body / gender, with neutral wording.
+
+6) STUDIO UI — editor/categories.ts + AvatarStudio.tsx
+   Replace the separate Eyeshadow and Blush categories in the Style tab with one "Makeup"
+   category (keep "Lips" as its own category — lip finishes come with us-130), with
+   sub-tabs: Looks · Face (finish, contour, highlight, blush) · Eyes (eyeshadow, liner,
+   kajal, glitter) · Bindi & sindoor · Gems · Face paint. Colour rails reuse the SHADOW,
+   BLUSH and liner palettes; camera switches to the face/eyes frame as needed. All labels
+   translated (en, hi, kn, ta, te) via tools/i18n TSV + build.
+
+7) HARNESS — e2e/avatar-harness/main.tsx
+   - Reuse existing params (&skin, &skinsel, &marks, &tune, &hp, &fem, &htune, &hc, &expr)
+     — add only &makeup=<json> and &mpreset=<name>.
+   - Review sheets: (a) each preset on light / medium / deep skin; (b) the 7 eyeshadow
+     styles on almond, monolid, hooded and doe eyes; (c) the 8 liner styles; (d) bindi
+     shapes + sindoor on 4 hairstyles (middle part, side part, no part, bun); (e) the 12
+     face-paint designs.
+
+8) CACHES
+   - No geometry jobs change (bindi / gems are render-side): no SCULPT_VERSION bump unless
+     you move them into a worker job.
+   - Bump the snv-thumbs-vN store by one from its CURRENT value (was v41 when written) only
+     if default face thumbnails change (they must not — A1). Never reuse a number.
+   - Starter pictures must stay pixel-identical (none uses look.makeup).
+
+-----------------------------------------------------------------------------------------
+ACCEPTANCE CRITERIA (attach sheets)
+-----------------------------------------------------------------------------------------
+ A1 No makeup set = unchanged: old looks (incl. ones using colour.shadow / blush / liner)
+    and the 12 starters render pixel-identical.
+ A2 Every option is visible in the 160 px face thumbnail and looks good on light, medium and
+    deep skin (contour/highlight shades adapt; nothing grey/ashy on deep skin).
+ A3 Eyeshadow styles look right on all eye families incl. monolid and hooded; lid and skin
+    form one continuous pattern (no seam at the lid edge), also while blinking.
+ A4 Liner: the 8 styles work with and without lashes; the lash variant's own liner is
+    used only when makeup liner is 'none'.
+ A5 Bindi sits on the skin at all face shapes/sliders; sindoor follows the part on 4 test
+    hairstyles and is hidden under hats; gems stay on the skin in every expression.
+ A6 Presets apply as one undo step and are fully editable; "No makeup" clears only makeup.
+ A7 The us-113 skin-accuracy e2e still passes (finish 'natural'); studio ≥ 55 fps on a
+    mid-range phone; no extra draw calls for painted layers.
+ A8 Quality gates: npm run typecheck, npm test, npm run build green; all text translated.
+
+-----------------------------------------------------------------------------------------
+TESTS TO ADD
+-----------------------------------------------------------------------------------------
+ - look/config: makeup normalisation (enums, clamps, gem cap, reserved `lips` untouched);
+   old looks unchanged; colour.shadow/blush/liner still read as defaults.
+ - look/makeup: every preset valid; presets never touch non-makeup fields.
+ - render: liner precedence (makeup liner vs lash variant); layer budget stays within the
+   us-113 uniform limits with a full Bridal look + 12 gems.
+
+-----------------------------------------------------------------------------------------
+OUT OF SCOPE (other stories)
+-----------------------------------------------------------------------------------------
+ - Lip finishes and lip liner (us-130); lash / lid geometry (us-120); skin tone and marks
+   (us-113); age lines (us-114); face tattoos and mehndi (us-140); maang tikka / matha patti
+   (us-179); nose jewellery (us-122).
+
+-----------------------------------------------------------------------------------------
+RULES
+-----------------------------------------------------------------------------------------
+ - Original only: no Snapchat/Bitmoji assets, names, layouts, logos or yellow; no brands,
+   no team or club logos in face paint.
+ - ₹0: procedural, on-device; no paid assets or services.
+ - Inclusive: makeup for everyone; cultural looks (bindi, sindoor, kajal) depicted
+   respectfully; nothing applied by default.
+ - Smooth on a mid-range Android phone; ≤ 8 canvases per harness page.
+ - Never shift ids; old looks must keep working.
  - Verify visually in the harness (npx vite --config vite.avatar-test.config.ts, port 5199)
-   with before/after screenshots; npm run typecheck, npm test, npm run build stay green.
- - New UI text → tools/i18n TSV line + rebuild (en/hi/kn/ta/te).
+   before claiming done; restart the harness if a change doesn't show.
+ - Commit as PrajwalS380 <181549311+PrajwalS380@users.noreply.github.com> on SUM-202601,
+   with the story id `sumanova-us-115` in the message, no model names; `[skip ci]` for
+   in-progress pushes, the final story commit must change a non-docs file (CLAUDE.md);
+   after pushing, share the Android SUMANOVA.apk and iPhone SUMANOVA-unsigned.ipa links
+   from the new build-N release.
