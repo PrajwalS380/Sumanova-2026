@@ -28,12 +28,28 @@ export type SlotParams<S extends Slot> = (typeof SLOTS)[S][number]['p'];
 export const COLOR_KEYS = ['hair', 'hairMid', 'hairTip', 'hairHi', 'hairDeco', 'hairAcc1', 'hairAcc2', 'eyes', 'brows', 'beard', 'lips', 'shadow', 'blush', 'liner', 'top', 'outer', 'bottom', 'dress', 'shoes', 'socks', 'bag', 'hat'] as const;
 export type ColorKey = (typeof COLOR_KEYS)[number];
 
+/**
+ * Face sliders (sumanova-us-112), all −1 … 1, 0 = the face exactly as before. ONE list: later stories
+ * append their keys (ears, brows, nose shape, lips) here. Shape + structure keys reshape the head
+ * (sculptV2 headFromParams); placement keys move features (render/faceLayout.ts).
+ */
+export const TUNE_SHAPE = ['face', 'faceWidth', 'faceLength', 'jawWidth', 'chinLength', 'foreheadHeight', 'cheekFull'] as const;
+export const TUNE_STRUCTURE = ['browRidge', 'cheekbone', 'cheekHeight', 'temple', 'underCheek', 'jawAngle', 'chinPad', 'chinWidth', 'chinCleft', 'smileFold'] as const;
+export const TUNE_PLACEMENT = ['eyeSize', 'eyeGap', 'eyeHeight', 'eyeTilt', 'eyeSizeAsym', 'eyeHeightAsym', 'noseHeight', 'noseSize', 'mouthHeight', 'mouthWidth', 'mouthSize'] as const;
+export const TUNE_KEYS = [...TUNE_SHAPE, ...TUNE_STRUCTURE, ...TUNE_PLACEMENT] as const;
+export type TuneKey = (typeof TUNE_KEYS)[number];
+export type Tune = Record<TuneKey, number>;
+/** a tune with every key at 0 */
+export const zeroTune = (): Tune => Object.fromEntries(TUNE_KEYS.map((k) => [k, 0])) as Tune;
+/** keys that change the head shape (a re-sculpt: head, hair, beard, hat shells) */
+export const SCULPT_TUNE_KEYS: TuneKey[] = [...TUNE_SHAPE, ...TUNE_STRUCTURE, 'noseHeight', 'noseSize'];
+
 export interface Look {
   v: 2;
   skin: string;
   pick: Partial<Record<Slot, number | null>>;
   color: Partial<Record<ColorKey, string | null>>;
-  tune: { eyeSize: number; eyeGap: number; face: number }; // -1 … 1
+  tune: Tune; // -1 … 1 each (sumanova-us-112)
   /** per-avatar hair adjustments on top of the chosen style */
   hair?: HairTune;
   /** where each hair accessory sits, when its kind allows more than one place (sumanova-us-110) */
@@ -50,7 +66,7 @@ export const DEFAULT_LOOK: Look = {
   skin: SKIN[34],
   pick: { head: 0, eyes: 0, lashes: 0, brows: 11, nose: 10, mouth: 0, ears: 10, body: 22, hair: 21, beard: null, top: 0, outer: null, bottom: 0, dress: null, shoes: 0, socks: null, bag: null, hat: null, glasses: null },
   color: { hair: HAIR[3], hairTip: null, eyes: EYES[3], brows: BROW_COLS[2], beard: HAIR[2], lips: LIPS[0], shadow: null, blush: null, liner: null },
-  tune: { eyeSize: 0, eyeGap: 0, face: 0 },
+  tune: zeroTune(),
   expression: 'happy',
   pose: 'standing',
 };
@@ -88,7 +104,7 @@ export function normalizeLook(raw: unknown): Look {
     skin: isHex(r.skin) ? r.skin : DEFAULT_LOOK.skin,
     pick,
     color,
-    tune: { eyeSize: num(t.eyeSize), eyeGap: num(t.eyeGap), face: num(t.face) },
+    tune: Object.fromEntries(TUNE_KEYS.map((k) => [k, num(t[k])])) as Tune,
     hair: normalizeHairTune(r.hair),
     ...accAtOf(r.accAt),
     expression: EXPRESSIONS.includes(r.expression as Expression) ? (r.expression as Expression) : 'happy',

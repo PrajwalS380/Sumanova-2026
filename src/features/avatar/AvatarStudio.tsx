@@ -12,7 +12,8 @@ import { AvatarStage, type AvatarStageHandle } from './AvatarStage';
 import { Avatar2D } from './Avatar2D';
 import { avatarApi, FASHION_SLOTS, type SavedOutfit } from './api';
 import { PRESETS } from './look/presets';
-import { DEFAULT_LOOK, OPTIONAL, SLOTS, normalizeLook, randomLook, type ColorKey, type Look, type Slot } from './look/config';
+import { DEFAULT_LOOK, OPTIONAL, SCULPT_TUNE_KEYS, SLOTS, normalizeLook, randomLook, type ColorKey, type Look, type Slot, type Tune, type TuneKey } from './look/config';
+import { DEPTH_KEYS, TuneSliders } from './editor/TuneSliders';
 import { isHidden } from './look/hidden';
 import { prepareLook } from './render/lookParts';
 import { CATEGORIES, EXPRESSIONS, POSES, type Category, type Mode } from './editor/categories';
@@ -161,7 +162,26 @@ export default function AvatarStudio() {
   }
 
   const dirty = JSON.stringify(look) !== JSON.stringify(saved);
-  const preview = useMemo<Look>(() => (cat.id === 'tonguePierce' ? { ...look, expression: 'tongue' } : look), [look, cat.id]);
+  // face sliders while dragging (sumanova-us-112): render-only keys show every frame; keys that
+  // re-sculpt the head reach the preview 150 ms after the last move (the old mesh stays meanwhile)
+  const [live, setLive] = useState<Partial<Tune>>({});
+  const [liveSculpt, setLiveSculpt] = useState<Partial<Tune>>({});
+  useEffect(() => {
+    const t = setTimeout(() => setLiveSculpt(Object.fromEntries(Object.entries(live).filter(([k]) => SCULPT_TUNE_KEYS.includes(k as TuneKey)))), 150);
+    return () => clearTimeout(t);
+  }, [live]);
+  const onLive = useCallback((k: TuneKey, v: number | null) => setLive((l) => {
+    const n = { ...l };
+    if (v == null) delete n[k];
+    else n[k] = v;
+    return n;
+  }), []);
+  const preview = useMemo<Look>(() => {
+    const renderOnly = Object.fromEntries(Object.entries(live).filter(([k]) => !SCULPT_TUNE_KEYS.includes(k as TuneKey)));
+    const l = Object.keys(live).length || Object.keys(liveSculpt).length ? { ...look, tune: { ...look.tune, ...liveSculpt, ...renderOnly } } : look;
+    return cat.id === 'tonguePierce' ? { ...l, expression: 'tongue' } : l;
+  }, [look, cat.id, live, liveSculpt]);
+  const depthDrag = Object.keys(live).some((k) => DEPTH_KEYS.includes(k as TuneKey));
   const rail = cat.color ?? null;
 
   return (
@@ -181,7 +201,7 @@ export default function AvatarStudio() {
         {loading ? (
           <div className="grid h-full place-items-center"><Loader2 className="h-7 w-7 animate-spin text-ink-mute" /></div>
         ) : gl ? (
-          <AvatarStage ref={stage} configs={[preview]} framing={cat.stage} className="!h-full !w-full touch-none" />
+          <AvatarStage ref={stage} configs={[preview]} framing={depthDrag && cat.stage === 'head' ? 'head34' : cat.stage} className="!h-full !w-full touch-none" />
         ) : (
           <div className="grid h-full place-items-center"><Avatar2D config={look} size={200} /></div>
         )}
@@ -229,7 +249,7 @@ export default function AvatarStudio() {
                   gl={gl}
                 />
               ) : (
-                <CategoryPanel cat={cat} look={look} onPick={pick} onColor={setColor} onTune={(k, v) => commit((l) => ({ ...l, tune: { ...l.tune, [k]: v } }))} onSpecial={(k, v) => commit((l) => ({ ...l, [k]: v }))} onHair={(t) => commit((l) => ({ ...l, hair: Object.keys(t).length ? t : undefined }))} onAccAt={(k, a) => commit((l) => ({ ...l, accAt: { ...l.accAt, [k]: a } }))} />
+                <CategoryPanel cat={cat} look={look} onPick={pick} onColor={setColor} onTune={(k, v) => commit((l) => ({ ...l, tune: { ...l.tune, [k]: v } }))} onLive={onLive} onResetTune={(keys) => commit((l) => ({ ...l, tune: { ...l.tune, ...Object.fromEntries(keys.map((k) => [k, 0])) } }))} onSpecial={(k, v) => commit((l) => ({ ...l, [k]: v }))} onHair={(t) => commit((l) => ({ ...l, hair: Object.keys(t).length ? t : undefined }))} onAccAt={(k, a) => commit((l) => ({ ...l, accAt: { ...l.accAt, [k]: a } }))} />
               )}
             </motion.div>
           </AnimatePresence>
@@ -243,7 +263,7 @@ const STUDIO_BTN = 'grid h-10 w-10 shrink-0 place-items-center rounded-2xl bg-wh
 
 /* ------------------------------------------------------------------ panels */
 
-function CategoryPanel({ cat, look, onPick, onColor, onTune, onSpecial, onHair, onAccAt }: { cat: Category; look: Look; onPick: (s: Slot, id: number | null) => void; onColor: (k: ColorKey | 'skin', v: string | null) => void; onTune: (k: 'eyeSize' | 'eyeGap' | 'face', v: number) => void; onSpecial: (k: 'expression' | 'pose', v: string) => void; onHair: (t: HairTune) => void; onAccAt: (k: 'hairAcc1' | 'hairAcc2', a: AnchorK) => void }) {
+function CategoryPanel({ cat, look, onPick, onColor, onTune, onSpecial, onHair, onAccAt, onLive, onResetTune }: { cat: Category; look: Look; onPick: (s: Slot, id: number | null) => void; onColor: (k: ColorKey | 'skin', v: string | null) => void; onTune: (k: TuneKey, v: number) => void; onLive: (k: TuneKey, v: number | null) => void; onResetTune: (keys: TuneKey[]) => void; onSpecial: (k: 'expression' | 'pose', v: string) => void; onHair: (t: HairTune) => void; onAccAt: (k: 'hairAcc1' | 'hairAcc2', a: AnchorK) => void }) {
   if (cat.special) {
     const list = cat.special === 'expression' ? EXPRESSIONS : POSES;
     const cur = cat.special === 'expression' ? look.expression : look.pose;
@@ -260,7 +280,7 @@ function CategoryPanel({ cat, look, onPick, onColor, onTune, onSpecial, onHair, 
   }
   return (
     <div className="space-y-4">
-      {cat.sliders?.map((s) => <TuneSlider key={s.key} label={s.label} value={look.tune[s.key]} onChange={(v) => onTune(s.key, v)} />)}
+      {cat.sliders && <TuneSliders sliders={cat.sliders} tune={look.tune} onLive={onLive} onCommit={onTune} onReset={onResetTune} />}
       {cat.id === 'hair' && <HairControls look={look} onHair={onHair} onHi={(c) => onColor('hairHi', c)} onDeco={(c) => onColor('hairDeco', c)} onColor={(k, c) => onColor(k, c)} />}
       {cat.swatches && <SwatchGrid palette={cat.swatches.palette} value={cat.swatches.key === 'skin' ? look.skin : look.color[cat.swatches.key] ?? null} allowNone={cat.swatches.allowNone} onPick={(c) => onColor(cat.swatches!.key, c)} />}
       {cat.slot && isAccSlot(cat.slot) && <AccPlace slot={cat.slot} look={look} onAccAt={onAccAt} />}
@@ -449,18 +469,6 @@ function ColorRail({ palette, value, allowNone, onPick, second }: { palette: str
         ))}
       </div>
     </div>
-  );
-}
-
-function TuneSlider({ label, value, onChange }: { label: string; value: number; onChange: (v: number) => void }) {
-  return (
-    <label className="block rounded-2xl bg-ink/[0.04] px-4 py-3">
-      <span className="eyebrow mb-2 flex justify-between">
-        {label}
-        <span className="tabular-nums normal-case tracking-normal text-ink-soft">{value > 0 ? '+' : ''}{Math.round(value * 100)}</span>
-      </span>
-      <input type="range" min={-1} max={1} step={0.05} value={value} onChange={(e) => onChange(Number(e.target.value))} className="w-full" />
-    </label>
   );
 }
 

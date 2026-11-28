@@ -19,6 +19,8 @@ export interface HeadShape {
   cheeks: number;
   chinLow: number;
   topWide: number;
+  /** height of the skull above the brow line, × ry (forehead slider, sumanova-us-112); absent = 1 */
+  top?: number;
   // bone structure (sumanova-us-111; see faceRelief). Absent on legacy heads = the plain surface.
   /** brow bone over the eyes, 0 … 1 */ browRidge?: number;
   /** cheekbone prominence, 0 … 1 */ cheekbone?: number;
@@ -79,7 +81,7 @@ export function skullDir(h: HeadShape, x: number, y: number, z: number, iters = 
   let ux = x / r, uy = y / r, uz = z / r;
   for (let i = 0; i < iters; i++) {
     const sx = h.rx * kxAt(h, uy, uz);
-    const sy = h.ry * (y < 0 ? h.chinLow : 1);
+    const sy = h.ry * (y < 0 ? h.chinLow : h.top ?? 1);
     const sz = h.rz * (uy < 0 ? 1 - 0.1 * uy * uy : 1) * (uz < 0 ? 1.07 : 1);
     const qx = x / sx, qy = y / sy, qz = z / sz;
     const L = Math.sqrt(qx * qx + qy * qy + qz * qz) || 1e-6;
@@ -94,7 +96,7 @@ export function skullDistDir(h: HeadShape, x: number, y: number, z: number, out:
   let ux = x / r, uy = y / r, uz = z / r, L = 1, sx = h.rx, sy = h.ry, sz = h.rz;
   for (let i = 0; i < 4; i++) {
     sx = h.rx * kxAt(h, uy, uz);
-    sy = h.ry * (y < 0 ? h.chinLow : 1);
+    sy = h.ry * (y < 0 ? h.chinLow : h.top ?? 1);
     sz = h.rz * (uy < 0 ? 1 - 0.1 * uy * uy : 1) * (uz < 0 ? 1.07 : 1);
     const qx = x / sx, qy = y / sy, qz = z / sz;
     L = Math.sqrt(qx * qx + qy * qy + qz * qz) || 1e-6;
@@ -110,7 +112,7 @@ export function skullDist(h: HeadShape, x: number, y: number, z: number) {
   let ux = x / r, uy = y / r, uz = z / r, L = 1, sx = h.rx, sy = h.ry, sz = h.rz;
   for (let i = 0; i < 4; i++) {
     sx = h.rx * kxAt(h, uy, uz);
-    sy = h.ry * (y < 0 ? h.chinLow : 1);
+    sy = h.ry * (y < 0 ? h.chinLow : h.top ?? 1);
     sz = h.rz * (uy < 0 ? 1 - 0.1 * uy * uy : 1) * (uz < 0 ? 1.07 : 1);
     const qx = x / sx, qy = y / sy, qz = z / sz;
     L = Math.sqrt(qx * qx + qy * qy + qz * qz) || 1e-6;
@@ -153,7 +155,7 @@ export function surfaceZ(h: HeadShape, x: number, y: number) {
 
 /** Front surface depth of the plain analytic head (no bone structure). */
 function surfaceZ0(h: HeadShape, x: number, y: number) {
-  const uy = y / (h.ry * (y < 0 ? h.chinLow : 1));
+  const uy = y / (h.ry * (y < 0 ? h.chinLow : h.top ?? 1));
   if (Math.abs(uy) >= 1) return 0;
   let uz = 0.8;
   for (let i = 0; i < 3; i++) {
@@ -270,7 +272,7 @@ function deformA(h: HeadShape, ux: number, uy: number, uz: number, out: THREE.Ve
   const kx = kxAt(h, uy, uz);
   let kz = uy < 0 ? 1 - 0.1 * uy * uy : 1;
   if (uz < 0) kz *= 1.07;
-  const ky = uy < 0 ? h.chinLow : 1;
+  const ky = uy < 0 ? h.chinLow : h.top ?? 1;
   return out.set(ux * h.rx * kx, uy * h.ry * ky, uz * h.rz * kz);
 }
 

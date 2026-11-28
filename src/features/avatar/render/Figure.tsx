@@ -14,6 +14,8 @@ import { bakedHairId } from './bakedHair';
 import { outfit } from './lookParts';
 import { skirtClearance } from '../sculpt3d/garments';
 import { wornAcc } from './HairAccessories';
+import { faceLayout } from './faceLayout';
+import type { HeadShape } from '../sculpt';
 
 /** Head centre when only the head is drawn (head thumbnails, Avatar Cam). */
 const HEAD_ONLY_Y = 1.98;
@@ -21,9 +23,9 @@ const HEAD_ONLY_Y = 1.98;
 const OLD_LIFT = 0.88 * (1.14 - 1);
 
 /** Eye placement, shared with glasses. */
-export function eyeMetrics(look: Look, hx: { rx: number }) {
-  const e = variant(look, 'eyes')!.p;
-  return { ex: 0.127 * (hx.rx / 0.35) * (1 + look.tune.eyeGap * 0.14), ey: -0.025, er: 0.071 * e.size * (1 + look.tune.eyeSize * 0.16) };
+export function eyeMetrics(look: Look, h: HeadShape) {
+  const { ex, ey, er } = faceLayout(look.tune, h, variant(look, 'eyes')!.p.size, variant(look, 'nose')!.p.len);
+  return { ex, ey, er };
 }
 
 /**
@@ -33,7 +35,7 @@ export function eyeMetrics(look: Look, hx: { rx: number }) {
 export const Figure = memo(function Figure({ look, animate = true, poseOverride, mirror = false, only, faceless = false, bare = false }: { look: Look; animate?: boolean; poseOverride?: Pose; mirror?: boolean; only?: 'head'; faceless?: boolean; /** anatomy review: no clothes */ bare?: boolean }) {
   const pose = poseOverride ?? look.pose;
   const body = variant(look, 'body')!.p;
-  const h = useMemo(() => headFromParams(variant(look, 'head')!.p, look.tune.face, variant(look, 'body')?.p.fem ?? 0), [look]);
+  const h = useMemo(() => headFromParams(variant(look, 'head')!.p, look.tune, variant(look, 'body')?.p.fem ?? 0), [look]);
   const o = outfit(look, bare);
   const em = eyeMetrics(look, h);
 

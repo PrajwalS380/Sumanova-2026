@@ -11,19 +11,33 @@ import { GeoCache, meshField } from './mesh';
  */
 
 const cache = new GeoCache<THREE.BufferGeometry>(24);
-export function headGeometry(h: HeadShape, nose: NoseP | null, ears: EarP): THREE.BufferGeometry {
-  return cache.get(`${JSON.stringify(h)}|${JSON.stringify(nose)}|${JSON.stringify(ears)}`, () => build(h, nose, ears));
+/** nose placement from the face layout (render/faceLayout.ts): height and size (sumanova-us-112) */
+export interface NoseLayout { y: number; s: number }
+export function headGeometry(h: HeadShape, nose: NoseP | null, ears: EarP, nl?: NoseLayout | null): THREE.BufferGeometry {
+  return cache.get(`${JSON.stringify(h)}|${JSON.stringify(nose)}|${JSON.stringify(ears)}|${JSON.stringify(nl ?? null)}`, () => build(h, nose, ears, nl));
 }
 
 /** Head-local nose anchor (matches Face.tsx: noseY from the eye line and nose length). */
 export const noseYFor = (nose: NoseP) => -0.025 - 0.12 * nose.len;
 
-function build(h: HeadShape, nose: NoseP | null, ears: EarP): THREE.BufferGeometry {
-  return meshField(headField(h, nose, ears), { cell: 0.0052 });
+function build(h: HeadShape, nose: NoseP | null, ears: EarP, nl?: NoseLayout | null): THREE.BufferGeometry {
+  return meshField(headField(h, nose, ears, nl), { cell: 0.0052 });
+}
+
+/** scale prims (centres, ends and radii) about a point — the nose size slider */
+function scaleAbout(prims: Prim[], o: V3, s: number) {
+  const P = (c: V3): V3 => [o[0] + (c[0] - o[0]) * s, o[1] + (c[1] - o[1]) * s, o[2] + (c[2] - o[2]) * s];
+  for (const p of prims) {
+    if (p.t === 'cone') { p.a = P(p.a); p.b = P(p.b); p.ra *= s; p.rb *= s; }
+    else if (p.t === 'sphere') { p.c = P(p.c); p.r *= s; }
+    else if (p.t === 'ellipsoid') { p.c = P(p.c); p.r = [p.r[0] * s, p.r[1] * s, p.r[2] * s]; }
+    else if (p.t === 'box') { p.c = P(p.c); p.s = [p.s[0] * s, p.s[1] * s, p.s[2] * s]; p.round *= s; }
+    else if (p.t === 'torus') { p.c = P(p.c); p.R *= s; p.r *= s; }
+  }
 }
 
 /** The head's signed-distance field (skull with bone structure + nose + ears). */
-export function headField(h: HeadShape, nose: NoseP | null, ears: EarP): Field {
+export function headField(h: HeadShape, nose: NoseP | null, ears: EarP, nl?: NoseLayout | null): Field {
   const skull: Prim = {
     t: 'fn', c: [0, 0, 0], ext: [h.rx * 1.25, h.ry * 1.25, h.rz * 1.25], bone: 0, k: 0, f: (x, y, z) => {
       return skullDist(h, x, y, z);
@@ -40,8 +54,9 @@ export function headField(h: HeadShape, nose: NoseP | null, ears: EarP): Field {
   // ------------------------------------------------------------ nose (same placement as before)
   if (nose) {
     const p = nose;
-    const y = noseYFor(p);
+    const y = nl?.y ?? noseYFor(p);
     const z = surfaceZ(h, 0, y);
+    const ns = nl?.s ?? 1;
     const S = 1.18; // the old nose group's scale, about the origin, then nudged back onto the face
     const T = (c: V3): V3 => [c[0] * S, c[1] * S - y * 0.18, c[2] * S - z * 0.18];
     const hump = p.hump ?? 0, droop = p.droop ?? 0, flare = p.flare ?? 0;
@@ -62,10 +77,12 @@ export function headField(h: HeadShape, nose: NoseP | null, ears: EarP): Field {
     prims.push({ t: 'ellipsoid', c: T([0, tipY, z + 0.012]), r: [0.034 * p.tipW * S, 0.031 * p.tipS * S, 0.038 * p.tipS * S], rot: [-p.up * 0.3, 0, 0], k: 0.014, bone: 0 });
     // nostril wings (alae)
     for (const s of [-1, 1]) prims.push({ t: 'ellipsoid', c: T([s * 0.027 * p.tipW * p.nostril * (1 + flare * 0.18), y - 0.004, z - 0.008]), r: [0.017 * p.nostril * S * (1 + flare * 0.22), 0.016 * S, 0.022 * S], k: 0.012, bone: 0 });
+    if (ns !== 1) scaleAbout(prims, [0, y, z], ns);
     parts.push({ prims, k: 0.03 });
     // nostril openings, carved under the tip
     const holes: Prim[] = [];
     for (const s of [-1, 1]) holes.push({ t: 'ellipsoid', c: T([s * 0.013 * p.tipW, tipY - 0.024 * p.tipS, z + 0.005]), r: [0.0085 * p.nostril, 0.006, 0.011], rot: [0.5, 0, s * 0.4], k: 0, bone: 0 });
+    if (ns !== 1) scaleAbout(holes, [0, y, z], ns);
     parts.push({ prims: holes, subtract: true, k: 0.004 });
   }
 

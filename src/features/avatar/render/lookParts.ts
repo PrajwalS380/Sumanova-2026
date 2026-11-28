@@ -6,6 +6,7 @@ import type { Job } from '../sculpt3d/jobs';
 import { tuneHair } from '../look/hair';
 import { bakedHairId, loadBakedHair } from './bakedHair';
 import { accItems, wornAcc } from './HairAccessories';
+import { faceLayout, noseLayoutOf } from './faceLayout';
 import { readAnchors } from '../sculpt3d/hairAccGeo';
 
 export const BASE_TEE: Wear = { cut: 'Tank', pattern: 'solid', c1: '#e9e2d6', c2: '#e9e2d6', c3: '#e9e2d6' };
@@ -34,14 +35,15 @@ function outfitOf(look: Look) {
 
 /** The sculpted head (skull + nose + ears) for a look. `faceless` = preview mannequin (no nose). */
 export function headJob(look: Look, h: ReturnType<typeof headFromParams>, faceless: boolean): Job {
-  return { k: 'head', h, nose: faceless ? null : variant(look, 'nose')!.p, ears: variant(look, 'ears')!.p };
+  const nose = variant(look, 'nose')!.p;
+  return { k: 'head', h, nose: faceless ? null : nose, ears: variant(look, 'ears')!.p, nl: noseLayoutOf(faceLayout(look.tune, h, variant(look, 'eyes')!.p.size, nose.len)) };
 }
 
 /** Every sculpted piece a look needs (body, hands, garments, hair). */
 export function lookJobs(look: Look, only?: 'head', faceless = false): Job[] {
   const o = outfit(look);
   const jobs: Job[] = [];
-  const h = headFromParams(variant(look, 'head')!.p, look.tune.face, variant(look, 'body')?.p.fem ?? 0);
+  const h = headFromParams(variant(look, 'head')!.p, look.tune, variant(look, 'body')?.p.fem ?? 0);
   jobs.push(headJob(look, h, faceless));
   if (look.pick.hair != null) {
     jobs.push({ k: 'hair', h, p: tuneHair(variant(look, 'hair')!.p, look.hair), seed: look.pick.hair, hatOn: !!o.hat });

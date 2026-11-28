@@ -5,7 +5,7 @@ import type { HeadShape } from '../sculpt';
 import { bodyGeometry, feetGeometry, handsGeometry, nailsGeometry } from './rig';
 import { bottomGeometry, dressGeometry, shoeGeometry, sockGeometry, topGeometry, type GarmentGeo, type Tone } from './garments';
 import { groomHair } from './groom';
-import { headGeometry } from './head';
+import { headGeometry, type NoseLayout } from './head';
 import { hairAccGeometry, type AccItemIn } from './hairAccGeo';
 import type { EarP, NoseP } from '../look/face';
 
@@ -20,12 +20,12 @@ export type Job =
   | { k: 'socks'; bp: BodyP; cut: string }
   | { k: 'shoes'; bp: BodyP; cut: string }
   | { k: 'hair'; h: HeadShape; p: HairP; seed: number; hatOn: boolean }
-  | { k: 'head'; h: HeadShape; nose: NoseP | null; ears: EarP }
+  | { k: 'head'; h: HeadShape; nose: NoseP | null; ears: EarP; /** nose height / size from the face layout (sumanova-us-112) */ nl?: NoseLayout | null }
   /** hair accessories on the groom's anchors (sumanova-us-110) */
   | { k: 'hairAcc'; items: AccItemIn[]; R: number };
 
 /** Bump when any sculpt builder changes its output (invalidates the on-device cache). */
-export const SCULPT_VERSION = 109;
+export const SCULPT_VERSION = 110;
 
 const r3 = (n: number) => Math.round(n * 1000) / 1000;
 export function jobKey(j: Job): string {
@@ -38,7 +38,7 @@ export function jobKey(j: Job): string {
     case 'top':
       return `top|${bp}|${j.cut}|${j.layer}|${j.under ?? ''}`;
     case 'head':
-      return `head|${JSON.stringify(j.h)}|${JSON.stringify(j.nose)}|${JSON.stringify(j.ears)}`;
+      return `head|${JSON.stringify(j.h)}|${JSON.stringify(j.nose)}|${JSON.stringify(j.ears)}|${JSON.stringify(j.nl ?? null)}`;
     case 'hairAcc':
       return `hairAcc|${r3(j.R)}|${JSON.stringify(j.items)}`;
     case 'hair':
@@ -57,7 +57,7 @@ const fromGarment = (g: GarmentGeo): Result => [...(g.main ? [{ geo: g.main, rol
 export function runJob(j: Job): Result {
   switch (j.k) {
     case 'body': return [{ geo: bodyGeometry(j.bp), role: 'main' }];
-    case 'head': return [{ geo: headGeometry(j.h, j.nose, j.ears), role: 'main' }];
+    case 'head': return [{ geo: headGeometry(j.h, j.nose, j.ears, j.nl), role: 'main' }];
     case 'hands': return [{ geo: handsGeometry(j.bp), role: 'main' }, { geo: nailsGeometry(j.bp), role: 'trim' }];
     case 'feet': return [{ geo: feetGeometry(j.bp), role: 'main' }];
     case 'top': return fromGarment(topGeometry(j.bp, j.cut, j.layer, j.under));

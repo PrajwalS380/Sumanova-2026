@@ -1,5 +1,5 @@
 import { hairId } from '../look/hair';
-import { normalizeLook, SLOTS, type ColorKey, type Look, type Slot } from '../look/config';
+import { normalizeLook, SLOTS, zeroTune, type ColorKey, type Look, type Slot } from '../look/config';
 import { BROWS as BROW_COLS, EYES, HAIR, LIPS, SKIN } from '../look/palettes';
 import { PRESETS } from '../look/presets';
 import { nearest, type FaceTraits, type RGB } from './analyze';
@@ -51,7 +51,8 @@ export function looksFromTraits(t: FaceTraits): { name: string; look: Look }[] {
   base.pick.nose = id('nose', t.noseWidth === 'wide' ? 'Wide' : t.noseWidth === 'narrow' ? 'Narrow' : 'Straight', 2) ?? base.pick.nose;
   base.pick.mouth = id('mouth', t.lips_ === 'full' ? 'Full' : t.lips_ === 'thin' ? 'Thin' : t.mouthWidth === 'wide' ? 'Wide' : t.mouthWidth === 'petite' ? 'Petite' : 'Balanced', 2) ?? base.pick.mouth;
   base.pick.beard = t.beard === 'beard' ? id('beard', 'Short beard', 6) : t.beard === 'stubble' ? id('beard', 'Stubble', 3) : t.beard === 'moustache' ? id('beard', 'Moustache', 2) : null;
-  base.tune = { eyeSize: t.eyeSize, eyeGap: t.eyeGap, face: 0 };
+  // face sliders from the landmarks (sumanova-us-112; analyze keeps each within ±0.6)
+  base.tune = { ...zeroTune(), eyeSize: t.eyeSize, eyeGap: t.eyeGap, ...(t.sliders ?? {}) };
   base.expression = 'happy';
   base.pose = 'standing';
 

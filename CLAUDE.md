@@ -205,6 +205,14 @@ exports anchors as a tiny `anchors` geometry piece (uv.x = ANCHOR_KINDS index); 
 (test keeps them in step). Pieces are built in the worker (job `hairAcc`, `sculpt3d/hairAccGeo.ts`, shared prims in
 `sculpt3d/hairDeco.ts`) as ONE mesh, colours by `accSlot` uniforms; ≤ 3.2k triangles per accessory (test).
 Harness `&acc=<id>[,<id>]`, `&accs=a|b`, `&accat=<anchor>[,<anchor>]`.
+Bone structure (us-111): `HeadP`/`HeadShape` browRidge, cheekbone, cheekHeight, temple, underCheek, jawAngle, chinPad,
+chinWidth, chinCleft, smileFold (+ `fem` blend in headFromParams) → `sculpt.ts faceRelief()` (≤ RELIEF_MAX, zero over
+eyes/mouth/nose/ears) inside deform/skullDist/surfaceZ. Harness `&hp=<json>`/`&hps`, `&fem=`/`&fems`.
+Face sliders (us-112): `Look.tune` = record of `TUNE_KEYS` (shape / structure / placement, −1…1, 0 = unchanged face);
+shape + structure → `headFromParams(p, tune, fem)` (`HeadShape.top` = forehead); feature placement ONLY in
+`render/faceLayout.ts` (Face, glasses via eyeMetrics, sculpted nose via head job `nl`). Studio: `editor/TuneSliders.tsx`
+(live preview, sculpt keys debounced 150 ms, one undo step per drag, double-tap = 0, Reset face per group, 3/4 camera
+`head34` for depth keys). Selfie fills 7 sliders (±0.6). Harness `&tune=<json>` / `&tunes=a|b`.
 
 ## Sandbox limits (this cloud environment)
 Outbound network to supabase.co / vercel.app is blocked from the shell; use Supabase MCP (`execute_sql`) and Vercel

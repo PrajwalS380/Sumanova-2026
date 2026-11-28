@@ -1,5 +1,6 @@
 import type { HeadShape } from './sculpt';
 import type { HeadP } from './look/face';
+import type { Tune } from './look/config';
 
 const c01 = (v: number) => Math.round(Math.min(1, Math.max(0, v)) * 1000) / 1000;
 const c11 = (v: number) => Math.round(Math.min(1, Math.max(-1, v)) * 1000) / 1000;
@@ -11,7 +12,33 @@ const c11 = (v: number) => Math.round(Math.min(1, Math.max(-1, v)) * 1000) / 100
  * softer cheekbones, a softer jaw and a smaller brow ridge. The final values travel in the HeadShape
  * (they are part of the head / hair job keys).
  */
-export function headFromParams(p: HeadP, faceTune = 0, fem = 0): HeadShape {
+export function headFromParams(p: HeadP, tune: number | Partial<Tune> = 0, fem = 0): HeadShape {
+  const t = typeof tune === 'number' ? { face: tune } : tune;
+  return applyShapeTune(baseHead(p, t.face ?? 0, fem), t);
+}
+
+/**
+ * Face shape + structure sliders (sumanova-us-112), on top of the variant's head. Every key at 0 leaves
+ * the HeadShape untouched (same object fields, same job keys, the same face as before).
+ */
+function applyShapeTune(h: HeadShape, t: Partial<Tune>): HeadShape {
+  const v = (k: keyof Tune) => t[k] ?? 0;
+  if (v('faceWidth')) h.rx = r3(h.rx * (1 + 0.08 * v('faceWidth')));
+  if (v('faceLength')) h.ry = r3(h.ry * (1 + 0.07 * v('faceLength')));
+  if (v('jawWidth')) h.jawN = r3(Math.min(0.62, Math.max(0, h.jawN - 0.12 * v('jawWidth'))));
+  if (v('chinLength')) h.chinLow = r3(h.chinLow + 0.06 * v('chinLength'));
+  if (v('foreheadHeight')) h.top = r3(1 + 0.06 * v('foreheadHeight'));
+  if (v('cheekFull')) h.cheeks = r3(Math.max(0, h.cheeks + 0.35 * v('cheekFull')));
+  // bone structure: the us-111 param + half the slider, kept in the param's range
+  const s01 = ['browRidge', 'cheekbone', 'temple', 'underCheek', 'jawAngle', 'chinPad', 'chinCleft', 'smileFold'] as const;
+  for (const k of s01) if (v(k)) h[k] = c01((h[k] ?? 0) + 0.5 * v(k));
+  for (const k of ['cheekHeight', 'chinWidth'] as const) if (v(k)) h[k] = c11((h[k] ?? 0) + 0.5 * v(k));
+  return h;
+}
+
+const r3 = (n: number) => Math.round(n * 10000) / 10000;
+
+function baseHead(p: HeadP, faceTune: number, fem: number): HeadShape {
   const k = 1 + faceTune * 0.06;
   // stylised-adult face: a touch more oval, a slimmer jaw and a slightly longer chin than the
   // raw catalogue shape (every head shape keeps its own character)

@@ -1,7 +1,7 @@
 import * as React from 'react';
 import { createRoot } from 'react-dom/client';
 import { AvatarStage, type Framing } from '@/features/avatar/AvatarStage';
-import { DEFAULT_LOOK, type Look, type Slot } from '@/features/avatar/look/config';
+import { DEFAULT_LOOK, normalizeLook, type Look, type Slot } from '@/features/avatar/look/config';
 import { rng } from '@/features/avatar/look/rng';
 import { HAIR, SKIN, LIPS } from '@/features/avatar/look/palettes';
 import { PRESETS } from '@/features/avatar/look/presets';
@@ -83,6 +83,10 @@ if (q.get('presets')) {
       l.pick.hairAcc1 = a1 ?? null;
       l.pick.hairAcc2 = a2 ?? null;
     }
+    // face sliders (sumanova-us-112): &tune={"faceWidth":1} or &tunes=<json>|<json>|… per figure
+    const ftunes = q.get('tunes')?.split('|');
+    const ftune = ftunes ? ftunes[looks.length % ftunes.length] : q.get('tune');
+    if (ftune) l.tune = normalizeLook({ ...l, tune: { ...l.tune, ...JSON.parse(ftune) } }).tune;
     if (q.get('acccol')) l.color.hairAcc1 = l.color.hairAcc2 = '#' + q.get('acccol');
     if (q.get('accat')) {
       const [w1, w2] = q.get('accat')!.split(',') as AnchorK[];

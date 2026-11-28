@@ -1,10 +1,11 @@
 import { useSculpt } from '../sculpt3d/async';
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef, type ReactNode } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { mix, shellGeometry, smooth, softDot, surfaceShape, surfaceTube, surfaceZ, wobble, type HeadShape } from '../sculpt';
 import type { BeardP, BrowP, EarP, EyeP, LashP, MouthP, NoseP } from '../look/face';
-import type { Expression } from '../look/config';
+import type { Expression, Tune } from '../look/config';
+import { faceLayout, noseLayoutOf, type FaceLayout } from './faceLayout';
 import type { HearingP, PiercingP } from '../look/extras';
 import { taperTube, arc } from '../look/tube';
 import { Jewelry } from './Jewelry';
@@ -54,7 +55,8 @@ export interface FaceProps {
   ears: EarP;
   beard: BeardP | null;
   colors: { eyes: string; brows: string; beard: string; lips: string | null; shadow: string | null; blush: string | null; liner: string | null };
-  tune: { eyeSize: number; eyeGap: number };
+  /** face sliders (sumanova-us-112; placement keys are read here, shape keys are already in h) */
+  tune: Partial<Tune>;
   expression: Expression;
   animate: boolean;
   faceless?: boolean;
@@ -64,13 +66,10 @@ export interface FaceProps {
 
 export function Face(f: FaceProps) {
   const { h, skin } = f;
-  const sculpted = useSculpt({ k: 'head', h: f.h, nose: f.faceless ? null : f.nose, ears: f.ears })?.[0]?.geo ?? null;
+  const lay = faceLayout(f.tune, h, f.eyes.size, f.nose.len);
+  const sculpted = useSculpt({ k: 'head', h: f.h, nose: f.faceless ? null : f.nose, ears: f.ears, nl: noseLayoutOf(lay) })?.[0]?.geo ?? null;
   const headGeo = useMemo(() => (sculpted ? null : shellGeometry(f.h, () => 1)), [f.h, sculpted]);
-  const ex = 0.127 * (h.rx / 0.35) * (1 + f.tune.eyeGap * 0.14);
-  const ey = -0.025;
-  const er = 0.071 * f.eyes.size * (1 + f.tune.eyeSize * 0.16);
-  const noseY = ey - 0.12 * f.nose.len;
-  const mouthY = -0.205 * (h.ry / 0.39);
+  const { mouthY } = lay;
   const lipColor = f.colors.lips ?? lipTone(skin);
   return (
     <group>
@@ -79,23 +78,29 @@ export function Face(f: FaceProps) {
         <SkinMat color={skin} />
       </mesh>
       <Ears h={h} p={f.ears} skin={skin} left={f.piercings.earL} right={f.piercings.earR} hearing={f.hearing} sculpted={!!sculpted} />
-      {!f.faceless && <Features f={f} ex={ex} ey={ey} er={er} noseY={noseY} mouthY={mouthY} lipColor={lipColor} sculpted={!!sculpted} />}
+      {!f.faceless && <Features f={f} lay={lay} lipColor={lipColor} sculpted={!!sculpted} />}
       {f.faceless && f.beard && <Beard h={h} p={f.beard} color={f.colors.beard} mouthY={mouthY} open={false} />}
     </group>
   );
 }
 
 /** Eyes, brows, nose, cheeks, mouth (skipped on the featureless preview mannequin). */
-function Features({ f, ex, ey, er, noseY, mouthY, lipColor, sculpted }: { f: FaceProps; ex: number; ey: number; er: number; noseY: number; mouthY: number; lipColor: string; sculpted: boolean }) {
+function Features({ f, lay, lipColor, sculpted }: { f: FaceProps; lay: FaceLayout; lipColor: string; sculpted: boolean }) {
   const { h, skin } = f;
+  const { ex, ey, er, noseY, mouthY } = lay;
+  const nz = surfaceZ(h, 0, noseY), mz = surfaceZ(h, 0, mouthY);
   const e = f.expression;
   return (
     <group>
-      <Eyes f={f} ex={ex} ey={ey} er={er} />
+      <Eyes f={f} ex={ex} ey={ey} er={er} lay={lay} />
       <Brows h={h} p={f.brows} color={f.colors.brows} ex={ex} ey={ey} er={er} e={e} pierce={f.piercings.brow} />
-      <Nose h={h} p={f.nose} skin={skin} y={noseY} pierce={f.piercings.nose} sculpted={sculpted} />
+      <About at={[0, noseY, nz]} k={[lay.noseScale, lay.noseScale, lay.noseScale]}>
+        <Nose h={h} p={f.nose} skin={skin} y={noseY} pierce={f.piercings.nose} sculpted={sculpted} />
+      </About>
       <Blush h={h} ex={ex} ey={ey} color={f.colors.blush ?? '#ff7d7d'} strength={f.colors.blush ? 0.4 : e === 'blushing' ? 0.5 : e === 'laughing' || e === 'happy' ? 0.12 : 0.08} />
-      <Mouth h={h} p={f.mouth} y={mouthY} lip={lipColor} skin={skin} e={e} lipPierce={f.piercings.lip} tonguePierce={f.piercings.tongue} />
+      <About at={[0, mouthY, mz]} k={[lay.mouthW * lay.mouthScale, lay.mouthScale, lay.mouthScale]}>
+        <Mouth h={h} p={f.mouth} y={mouthY} lip={lipColor} skin={skin} e={e} lipPierce={f.piercings.lip} tonguePierce={f.piercings.tongue} />
+      </About>
       {e === 'crying' && <Tears h={h} ex={ex} ey={ey} er={er} />}
       {f.beard && <Beard h={h} p={f.beard} color={f.colors.beard} mouthY={mouthY} open={e === 'laughing' || e === 'surprised' || e === 'tongue' || (e === 'happy' && f.mouth.corner >= 0)} />}
     </group>
@@ -170,7 +175,18 @@ function HearingAid({ side, p }: { side: number; p: HearingP }) {
 
 /* ---------------------------------------------------------------- Eyes */
 
-function Eyes({ f, ex, ey, er }: { f: FaceProps; ex: number; ey: number; er: number }) {
+/** scale children about a point (identity = rendered exactly as without it) */
+function About({ at, k, children }: { at: [number, number, number]; k: [number, number, number]; children: ReactNode }) {
+  if (k[0] === 1 && k[1] === 1 && k[2] === 1) return <>{children}</>;
+  return (
+    <group position={at} scale={k}>
+      <group position={[-at[0], -at[1], -at[2]]}>{children}</group>
+    </group>
+  );
+}
+
+function Eyes({ f, ex, ey: eyM, er: erM, lay }: { f: FaceProps; ex: number; ey: number; er: number; lay?: FaceLayout }) {
+  const ey = eyM, er = erM;
   const { h, skin, eyes: p } = f;
   const e = f.expression;
   const upper = useRef<(THREE.Group | null)[]>([]);
@@ -203,11 +219,13 @@ function Eyes({ f, ex, ey, er }: { f: FaceProps; ex: number; ey: number; er: num
     <>
       {(p.deep ?? 0) > 0 && <DeepSet h={h} ex={ex} ey={ey} er={er} amount={p.deep!} />}
       {[-1, 1].map((s, i) => {
+        // per-side height / size (asymmetry slider); equal to the mean values when it's off
+        const ey = lay ? lay.eyeY(s) : eyM, er = lay ? lay.eyeR(s) : erM;
         const z = surfaceZ(h, s * ex, ey) - er * 0.5;
         const closed = closedEye(s);
         return (
           <group key={s}>
-            <group position={[s * ex, ey, z]} rotation={[0, s * 0.2, s * -p.tilt]} scale={[1.06 * long, p.squash * 0.9, 1]}>
+            <group position={[s * ex, ey, z]} rotation={[0, s * 0.2, s * -(p.tilt + (lay?.eyeTilt ?? 0))]} scale={[1.06 * long, p.squash * 0.9, 1]}>
               {!closed && (
                 <>
                   <mesh>

@@ -33,6 +33,8 @@ export interface FaceTraits {
   mouthWidth: 'petite' | 'average' | 'wide';
   /** 0–1 overall photo usefulness (lighting/size) */
   quality: number;
+  /** face-slider values measured from the landmarks (sumanova-us-112), each within ±0.6 */
+  sliders: { faceWidth: number; faceLength: number; jawWidth: number; eyeHeight: number; noseHeight: number; mouthHeight: number; mouthWidth: number };
 }
 
 // --- colour helpers ---------------------------------------------------------
@@ -182,10 +184,26 @@ export function analyzeFace(lm: Pt[], sample: Sampler, aspect = 1): FaceTraits {
   const lt = (d(P(L.lipTop), P(L.lipUpIn)) + d(P(L.lipLowIn), P(L.lipBottom))) / faceH;
   const lips_ = lt > 0.115 ? 'full' : lt < 0.07 ? 'thin' : 'balanced';
 
+  // Face sliders: proportions against an average face, each clamped to ±0.6 so a poor photo
+  // can't produce extremes. Heights are fractions along forehead-top → chin.
+  const frac = (p: { x: number; y: number }) => ((p.x - top.x) * (chin.x - top.x) + (p.y - top.y) * (chin.y - top.y)) / (faceH * faceH);
+  const eyeC = lerp(lerp(P(L.eyeLIn), P(L.eyeLOut), 0.5), lerp(P(L.eyeRIn), P(L.eyeROut), 0.5), 0.5);
+  const mouthC = lerp(P(L.lipTop), P(L.lipBottom), 0.5);
+  const s6 = (v: number) => Math.round(Math.max(-0.6, Math.min(0.6, v)) * 100) / 100;
+  const sliders = {
+    faceWidth: s6(((1.27 - ratio) / 0.15) * 0.6),
+    faceLength: s6(((ratio - 1.27) / 0.15) * 0.3),
+    jawWidth: s6(((jaw - 0.79) / 0.08) * 0.6),
+    eyeHeight: s6(((0.42 - frac(eyeC)) / 0.04) * 0.6),
+    noseHeight: s6(((0.7 - frac(P(L.subnasal))) / 0.04) * 0.6),
+    mouthHeight: s6(((0.8 - frac(mouthC)) / 0.04) * 0.6),
+    mouthWidth: s6(((mw - 0.39) / 0.06) * 0.6),
+  };
+
   // Quality: big enough and lit well enough.
   const quality = Math.max(0, Math.min(1, (faceW / aspect / 0.35) * 0.5 + (Math.min(skinL, 70) / 70) * 0.5));
 
-  return { skin, hair, eyes, lips, brows, hairLength, hairVolume, beard, faceShape, eyeShape, eyeSize, eyeGap, browThick, noseWidth, lips_, mouthWidth, quality };
+  return { skin, hair, eyes, lips, brows, hairLength, hairVolume, beard, faceShape, eyeShape, eyeSize, eyeGap, browThick, noseWidth, lips_, mouthWidth, quality, sliders };
 }
 
 /** Live framing check for the camera guide (fast — geometry + one brightness sample). */

@@ -1,6 +1,6 @@
 import type { LucideIcon } from 'lucide-react';
 import { Baby, Brush, CircleDot, Crown, Ear, Eye, Footprints, Glasses, Gem, HardHat, Laugh, PersonStanding, Palette, Scissors, Shirt, ShoppingBag, Smile, Sparkles, Flower2, Wind, Drama, Hand, Ruler, Droplet, Ribbon, Snowflake } from 'lucide-react';
-import type { ColorKey, Slot } from '../look/config';
+import type { ColorKey, Slot, TuneKey } from '../look/config';
 import type { ThumbFrame } from './thumbs';
 import { SKIN, HAIR, EYES, BROWS, LIPS, SHADOW, BLUSH, CLOTH } from '../look/palettes';
 
@@ -19,7 +19,8 @@ export interface Category {
   color2?: { key: ColorKey; palette: string[]; allowNone?: boolean; label?: string };
   /** grid of colours instead of variants */
   swatches?: { key: ColorKey | 'skin'; palette: string[]; allowNone?: boolean };
-  sliders?: { key: 'eyeSize' | 'eyeGap' | 'face'; label: string }[];
+  /** face sliders (sumanova-us-112); grouped, collapsible; 'Asymmetry' hides behind a toggle */
+  sliders?: { key: TuneKey; label: string; group?: 'Shape' | 'Structure' | 'Placement' | 'Asymmetry' }[];
   thumb: ThumbFrame;
   stage: 'full' | 'head' | 'upper' | 'feet';
   special?: 'expression' | 'pose';
@@ -38,7 +39,7 @@ export const CATEGORIES: Category[] = [
   { id: 'glasses', mode: 'style', label: 'Eyewear', icon: Glasses, slot: 'glasses', thumb: 'head', stage: 'head' },
   { id: 'shadow', mode: 'style', label: 'Eyeshadow', icon: Brush, swatches: { key: 'shadow', palette: SHADOW, allowNone: true }, thumb: 'face', stage: 'head' },
   { id: 'blush', mode: 'style', label: 'Blush', icon: Palette, swatches: { key: 'blush', palette: BLUSH, allowNone: true }, thumb: 'face', stage: 'head' },
-  { id: 'lipstick', mode: 'style', label: 'Lips', icon: Droplet, swatches: { key: 'lips', palette: LIPS, allowNone: true }, thumb: 'face', stage: 'head' },
+  { id: 'lipstick', mode: 'style', label: 'Lips', icon: Droplet, swatches: { key: 'lips', palette: LIPS, allowNone: true }, sliders: [{ key: 'mouthHeight', label: 'Mouth height' }, { key: 'mouthWidth', label: 'Mouth width' }, { key: 'mouthSize', label: 'Mouth size' }], thumb: 'face', stage: 'head' },
 
   // ---------------- Face & body
   { id: 'hair', mode: 'face', label: 'Hair', icon: Scissors, slot: 'hair', color: { key: 'hair', palette: HAIR }, color2: { key: 'hairTip', palette: HAIR, allowNone: true, label: 'Tips' }, thumb: 'head', stage: 'head' },
@@ -46,11 +47,22 @@ export const CATEGORIES: Category[] = [
   // hair accessories (sumanova-us-110): two at once
   { id: 'hairAcc1', mode: 'face', label: 'Hair accessories', icon: Flower2, slot: 'hairAcc1', color: { key: 'hairAcc1', palette: CLOTH, allowNone: true }, thumb: 'head', stage: 'head' },
   { id: 'hairAcc2', mode: 'face', label: 'Second accessory', icon: Flower2, slot: 'hairAcc2', color: { key: 'hairAcc2', palette: CLOTH, allowNone: true }, thumb: 'head', stage: 'head' },
-  { id: 'head', mode: 'face', label: 'Face', icon: Smile, slot: 'head', sliders: [{ key: 'face', label: 'Face size' }], thumb: 'head', stage: 'head' },
-  { id: 'eyes', mode: 'face', label: 'Eyes', icon: Eye, slot: 'eyes', color: { key: 'eyes', palette: EYES }, sliders: [{ key: 'eyeSize', label: 'Eye size' }, { key: 'eyeGap', label: 'Eye spacing' }], thumb: 'face', stage: 'head' },
+  { id: 'head', mode: 'face', label: 'Face', icon: Smile, slot: 'head', sliders: [
+    { key: 'face', label: 'Face size', group: 'Shape' }, { key: 'faceWidth', label: 'Width', group: 'Shape' }, { key: 'faceLength', label: 'Length', group: 'Shape' },
+    { key: 'jawWidth', label: 'Jaw width', group: 'Shape' }, { key: 'chinLength', label: 'Chin length', group: 'Shape' }, { key: 'foreheadHeight', label: 'Forehead', group: 'Shape' },
+    { key: 'cheekFull', label: 'Cheek fullness', group: 'Shape' },
+    { key: 'browRidge', label: 'Brow ridge', group: 'Structure' }, { key: 'cheekbone', label: 'Cheekbones', group: 'Structure' }, { key: 'cheekHeight', label: 'Cheekbone height', group: 'Structure' },
+    { key: 'temple', label: 'Temples', group: 'Structure' }, { key: 'underCheek', label: 'Under-cheek', group: 'Structure' }, { key: 'jawAngle', label: 'Jaw angle', group: 'Structure' },
+    { key: 'chinPad', label: 'Chin forward', group: 'Structure' }, { key: 'chinWidth', label: 'Chin width', group: 'Structure' }, { key: 'chinCleft', label: 'Chin cleft', group: 'Structure' },
+    { key: 'smileFold', label: 'Smile fold', group: 'Structure' },
+  ], thumb: 'head', stage: 'head' },
+  { id: 'eyes', mode: 'face', label: 'Eyes', icon: Eye, slot: 'eyes', color: { key: 'eyes', palette: EYES }, sliders: [
+    { key: 'eyeSize', label: 'Eye size' }, { key: 'eyeGap', label: 'Eye spacing' }, { key: 'eyeHeight', label: 'Eye height' }, { key: 'eyeTilt', label: 'Eye tilt' },
+    { key: 'eyeSizeAsym', label: 'Eye size balance', group: 'Asymmetry' }, { key: 'eyeHeightAsym', label: 'Eye height balance', group: 'Asymmetry' },
+  ], thumb: 'face', stage: 'head' },
   { id: 'lashes', mode: 'face', label: 'Lashes', icon: Sparkles, slot: 'lashes', color: { key: 'liner', palette: ['#1a1110', '#3a2620', '#5a3a2a', '#1f3f8a', '#4a2a6e', '#2f5d3a', '#7a1424'], allowNone: true, label: 'Liner' }, thumb: 'eyes', stage: 'head' },
   { id: 'brows', mode: 'face', label: 'Brows', icon: Wind, slot: 'brows', color: { key: 'brows', palette: BROWS }, thumb: 'face', stage: 'head' },
-  { id: 'nose', mode: 'face', label: 'Nose', icon: CircleDot, slot: 'nose', thumb: 'face34', stage: 'head' },
+  { id: 'nose', mode: 'face', label: 'Nose', icon: CircleDot, slot: 'nose', sliders: [{ key: 'noseHeight', label: 'Nose height' }, { key: 'noseSize', label: 'Nose size' }], thumb: 'face34', stage: 'head' },
   { id: 'mouth', mode: 'face', label: 'Mouth', icon: Laugh, slot: 'mouth', color: { key: 'lips', palette: LIPS, allowNone: true }, thumb: 'face', stage: 'head' },
   { id: 'ears', mode: 'face', label: 'Ears', icon: Ear, slot: 'ears', thumb: 'ear', stage: 'head' },
   { id: 'beard', mode: 'face', label: 'Facial hair', icon: Baby, slot: 'beard', color: { key: 'beard', palette: HAIR }, thumb: 'head', stage: 'head' },

@@ -12,10 +12,12 @@ export interface AvatarStageHandle {
   capture: (framing?: 'full' | 'bust') => Promise<Blob>;
 }
 
-export type Framing = 'full' | 'head' | 'upper' | 'feet';
+export type Framing = 'full' | 'head' | 'head34' | 'upper' | 'feet';
 const FRAMES: Record<Framing, { pos: [number, number, number]; target: [number, number, number] }> = {
   full: { pos: [0, 1.42, 5.6], target: [0, 1.26, 0] },
   head: { pos: [0, 2.18, 2.3], target: [0, 2.11, 0] },
+  /** three-quarter face: depth sliders (brow ridge, cheekbones, chin…) read from the side (sumanova-us-112) */
+  head34: { pos: [1.45, 2.16, 1.8], target: [0, 2.1, 0] },
   upper: { pos: [0, 2.0, 3.7], target: [0, 1.83, 0] },
   feet: { pos: [0, 0.55, 2.6], target: [0, 0.35, 0] },
 };
