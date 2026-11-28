@@ -54,6 +54,8 @@ describe('sculpted meshes are watertight (no see-through holes)', () => {
     // sumanova-us-111: bone structure at its extremes
     ['head, every bone param = 1 (masculine)', () => headGeometry(headFromParams({ ...HEADS[22].p, ...BONE1 }, 0, 0), NOSES[0].p, EARS[0].p)],
     ['head, every bone param = 1, pointed chin (feminine)', () => headGeometry(headFromParams({ ...HEADS[52].p, ...BONE1, chinWidth: -1, cheekHeight: -1 }, 0, 1), NOSES[40].p, EARS[40].p)],
+    // sumanova-us-114: the deepest, largest dimples on both cheeks leave no hole or crease
+    ['head with the deepest dimples, both cheeks', () => headGeometry(headFromParams({ ...HEADS[22].p, ...BONE1 }, 0, 0, { cheek: 'both', size: 1, depth: 1, height: 1 }), NOSES[0].p, EARS[0].p)],
     ['head, every bone param = 0', () => headGeometry(headFromParams({ ...HEADS[0].p, ...BONE0 }, 0, 0), NOSES[0].p, EARS[0].p)],
     ['scalp layer over the strongest bone structure: afro', () => groomHair(headFromParams({ ...HEADS[22].p, ...BONE1 }, 0, 0), HAIRSTYLES[hairId('Rounded afro')].p, 1, false).base!],
   ];

@@ -23,7 +23,7 @@ export interface Category {
   sliders?: { key: TuneKey; label: string; group?: 'Shape' | 'Structure' | 'Placement' | 'Asymmetry' }[];
   thumb: ThumbFrame;
   stage: 'full' | 'head' | 'upper' | 'feet';
-  special?: 'expression' | 'pose' | 'skin' | 'skinDetails';
+  special?: 'expression' | 'pose' | 'skin' | 'skinDetails' | 'age';
 }
 
 export const CATEGORIES: Category[] = [
@@ -44,6 +44,7 @@ export const CATEGORIES: Category[] = [
   // ---------------- Face & body
   { id: 'hair', mode: 'face', label: 'Hair', icon: Scissors, slot: 'hair', color: { key: 'hair', palette: HAIR }, color2: { key: 'hairTip', palette: HAIR, allowNone: true, label: 'Tips' }, thumb: 'head', stage: 'head' },
   { id: 'skin', mode: 'face', label: 'Skin', icon: Hand, special: 'skin', thumb: 'head', stage: 'head' },
+  { id: 'age', mode: 'face', label: 'Age & character', icon: Smile, special: 'age', thumb: 'head', stage: 'head' },
   { id: 'skinDetails', mode: 'face', label: 'Skin details', icon: Sparkles, special: 'skinDetails', thumb: 'head', stage: 'head' },
   // hair accessories (sumanova-us-110): two at once
   { id: 'hairAcc1', mode: 'face', label: 'Hair accessories', icon: Flower2, slot: 'hairAcc1', color: { key: 'hairAcc1', palette: CLOTH, allowNone: true }, thumb: 'head', stage: 'head' },

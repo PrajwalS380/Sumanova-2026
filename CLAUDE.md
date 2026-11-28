@@ -220,6 +220,13 @@ re-measure if lights change). Palette `SKIN2` (24 depths × cool/neutral/warm/ol
 (UV-free shader on the rest position; `pickSurfacePoint` / AvatarStage `onSkinPick` for tap-to-place). Harness
 `&skins=a|b`, `&skinsel=<json>`/`&skinsels`, `&marks=<json>`/`&markss`, `?skinList=1`. GLSL: never name a variable `patch`,
 `sample`, `input`… (WebGL2 reserved — test in look/skin.test.ts).
+Age & character (us-114): `look/age.ts` (LINE_KEYS, `agePreset(stage, amount)` → explicit lines + jaw/cheek softening
+tune, grey only OFFERED via us-110 Grey blend; `EXPR_WEIGHTS`/`exprWeights` = expression → smile/laugh/surprise/frown/
+squint, us-181 will drive it). `look.lines` / `look.dimples` / `look.age` (all optional). Lines + dimple shading +
+age spots = `packCharacter()` in render/skinLayers.ts (head; neck on body; age spots on hands). Dimple dent =
+`HeadShape.dimple` → `faceRelief` "free" lobes (not masked by the mouth keep-out); head job changes only with dimples.
+Studio `editor/AgePanel.tsx` (stage chips + amount = one undo step, Lines, Dimples, Smile to preview, tap a cheek).
+Harness `&lines` / `&dimples` / `&age=<stage>[,amt]` (+ plural `|` forms).
 
 ## Sandbox limits (this cloud environment)
 Outbound network to supabase.co / vercel.app is blocked from the shell; use Supabase MCP (`execute_sql`) and Vercel

@@ -4,6 +4,7 @@ import { AvatarStage, type Framing } from '@/features/avatar/AvatarStage';
 import { DEFAULT_LOOK, normalizeLook, type Look, type Slot } from '@/features/avatar/look/config';
 import { rng } from '@/features/avatar/look/rng';
 import { HAIR, SKIN, LIPS, skinTone } from '@/features/avatar/look/palettes';
+import { agePreset, type AgeStage } from '@/features/avatar/look/age';
 import { PRESETS } from '@/features/avatar/look/presets';
 import { normalizeHairTune } from '@/features/avatar/look/hair';
 import type { AnchorK } from '@/features/avatar/look/hairAcc';
@@ -101,6 +102,16 @@ if (q.get('presets')) {
     const mks = q.get('markss')?.split('|');
     const mk = mks ? mks[looks.length % mks.length] : q.get('marks');
     if (mk) l.skinMarks = normalizeLook({ ...l, skinMarks: JSON.parse(mk) }).skinMarks;
+    // age & character (sumanova-us-114): &lines=<json> (or &liness=a|b), &dimples=<json> (or &dimpless), &age=<stage>[,<amount>] (or &ages=a|b)
+    const pick = (one: string, many: string) => { const m = q.get(many)?.split('|'); return m ? m[looks.length % m.length] : q.get(one); };
+    const ln = pick('lines', 'liness'), dm = pick('dimples', 'dimpless'), ag = pick('age', 'ages');
+    if (ag && ag !== '-') {
+      const [stage, amt] = ag.split(',');
+      const pr = agePreset(stage as AgeStage, amt ? +amt : 1);
+      l.lines = pr.lines; l.tune = { ...l.tune, ...pr.tune }; l.age = { stage: stage as AgeStage, amount: amt ? +amt : 1 };
+    }
+    if (ln) l.lines = normalizeLook({ ...l, lines: JSON.parse(ln) }).lines;
+    if (dm) l.dimples = normalizeLook({ ...l, dimples: JSON.parse(dm) }).dimples;
     // face sliders (sumanova-us-112): &tune={"faceWidth":1} or &tunes=<json>|<json>|… per figure
     const ftunes = q.get('tunes')?.split('|');
     const ftune = ftunes ? ftunes[looks.length % ftunes.length] : q.get('tune');

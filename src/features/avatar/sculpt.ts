@@ -33,6 +33,8 @@ export interface HeadShape {
   /** chin cleft, 0 … 1 */ chinCleft?: number;
   /** nasolabial (smile) fold, 0 … 1 */ smileFold?: number;
   /** body femininity the structure was blended for, 0 … 1 (softer, broader lobes) */ fem?: number;
+  /** cheek dimples (sumanova-us-114): which side(s) (1 left, 2 right, 3 both), size 0…1, depth 0…1, height −1…1 */
+  dimple?: [number, number, number, number];
 }
 
 export function headShape(c: AvatarConfig): HeadShape {
@@ -186,7 +188,8 @@ interface Lobe {
   l2: number;
 }
 interface Keep { cx: number; cy: number; cz: number; ix: number; iy: number; iz: number; d3: boolean; q0: number; q1: number }
-interface Relief { lobes: Lobe[]; keep: Keep[]; zMin: number; yMax: number; yMin: number }
+/** `free`: lobes not masked by the keep-out zones (dimples beside the mouth, sumanova-us-114) */
+interface Relief { lobes: Lobe[]; free: Lobe[]; keep: Keep[]; zMin: number; yMax: number; yMin: number }
 
 const reliefCache = new WeakMap<HeadShape, Relief | null>();
 
@@ -206,7 +209,7 @@ function reliefOf(h: HeadShape): Relief | null {
 
 function buildRelief(h: HeadShape): Relief | null {
   // heads without bone-structure params (legacy v1 HeadShape) keep the plain analytic surface
-  if (h.cheekbone == null && h.browRidge == null && h.jawAngle == null) return null;
+  if (h.cheekbone == null && h.browRidge == null && h.jawAngle == null && !h.dimple) return null;
   const v = (k: number | undefined, lo = 0, hi = 1) => Math.min(hi, Math.max(lo, k ?? 0));
   const brow = v(h.browRidge), cb = v(h.cheekbone), ch = v(h.cheekHeight, -1, 1), tmp = v(h.temple), uc = v(h.underCheek);
   const jaw = v(h.jawAngle), cp = v(h.chinPad), cw = v(h.chinWidth, -1, 1), cleft = v(h.chinCleft), fold = v(h.smileFold), fem = v(h.fem);
@@ -253,6 +256,16 @@ function buildRelief(h: HeadShape): Relief | null {
   if (cw > 0) for (const s of [-1, 1]) blob(s * 0.06, chy + 0.004, 0.036, 0.034, 0.0045 * cw * (0.4 + 0.6 * cp));
   // chin cleft: a narrow, subtle groove
   blob(0, chy - 0.004, 0.01, 0.026, -0.0025 * cleft);
+  const nFixed = lobes.length;
+  // cheek dimples (sumanova-us-114): a small round dent on the smile line beside the mouth corner
+  if (h.dimple) {
+    const [side, size, depth, height] = h.dimple;
+    for (const s of [-1, 1]) {
+      if (!((s > 0 && side & 1) || (s < 0 && side & 2))) continue;
+      const r = 0.011 + 0.011 * size;
+      blob(s * 0.15 * sx, A.mouthY + 0.008 + 0.028 * height, r, r * 1.15, -(0.0015 + 0.0025 * depth));
+    }
+  }
 
   const keep: Keep[] = [];
   // eye openings: eyes, lids and lashes sit on them
@@ -264,7 +277,9 @@ function buildRelief(h: HeadShape): Relief | null {
   // the ears' roots (and the earrings on them)
   for (const s of [-1, 1]) keep.push({ cx: s * (A.earX + 0.01), cy: -0.035, cz: -0.024, ix: 1 / 0.075, iy: 1 / 0.075, iz: 1 / 0.075, d3: true, q0: 1, q1: 1.45 });
   if (!lobes.length) return null;
-  return { lobes, keep, zMin: -0.2 * h.rz, yMax: A.ey + 0.23, yMin: A.chinY * 1.1 - 0.02 };
+  // dimples are outside the face structure's keep-out masks (they sit beside the mouth, not on the lips)
+  const free = lobes.splice(nFixed);
+  return { lobes, free, keep, zMin: -0.2 * h.rz, yMax: A.ey + 0.23, yMin: A.chinY * 1.1 - 0.02 };
 }
 
 /** The analytic surface point for a unit direction (deform without the relief). */
@@ -293,8 +308,10 @@ export function faceRelief(h: HeadShape, x: number, y: number, z?: number): numb
   const zz = z ?? surfaceZ0(h, x, y);
   if (zz < R.zMin) return 0;
   let sum = 0;
-  for (let i = 0; i < R.lobes.length; i++) {
-    const L = R.lobes[i];
+  const lobeSum = (lobes: Lobe[]) => {
+  let sum = 0;
+  for (let i = 0; i < lobes.length; i++) {
+    const L = lobes[i];
     let q: number;
     if (L.d3) {
       const dx = (x - L.ax) * L.ix, dy = (y - L.ay) * L.iy, dz = (zz - L.az) * L.iz;
@@ -311,7 +328,11 @@ export function faceRelief(h: HeadShape, x: number, y: number, z?: number): numb
     }
     if (q < 9) sum += L.amp * Math.exp(-q);
   }
-  if (sum === 0) return 0;
+  return sum;
+  };
+  sum = lobeSum(R.lobes);
+  const free = R.free.length ? lobeSum(R.free) : 0;
+  if (sum === 0 && free === 0) return 0;
   let m = 1;
   for (let i = 0; i < R.keep.length && m > 0; i++) {
     const K = R.keep[i];
@@ -319,9 +340,8 @@ export function faceRelief(h: HeadShape, x: number, y: number, z?: number): numb
     const q = Math.sqrt(dx * dx + dy * dy + dz * dz);
     if (q < K.q1) m *= sm01((q - K.q0) / (K.q1 - K.q0));
   }
-  if (m === 0) return 0;
   // soft limit: the strongest settings never exceed RELIEF_MAX
-  return RELIEF_MAX * Math.tanh((sum * m) / RELIEF_MAX);
+  return RELIEF_MAX * Math.tanh((sum * m + free) / RELIEF_MAX);
 }
 
 /** A sphere sculpted onto the head surface, with a per-direction radial multiplier. */

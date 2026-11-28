@@ -6,6 +6,7 @@ import { TOPS, OUTERWEAR, BOTTOMS, DRESSES, SHOES, SOCKS, BAGS, HATS, GLASSES } 
 import { EAR_PIERCINGS, NOSE_PIERCINGS, BROW_PIERCINGS, LIP_PIERCINGS, TONGUE_PIERCINGS, HEARING, HEAD_EXTRAS } from './extras';
 import type { Variant } from './face';
 import { isHidden } from './hidden';
+import { normalizeAge, normalizeDimples, normalizeLines, type Age, type Dimples, type Lines } from './age';
 import { normalizeMarks, normalizeSkinSel, type SkinMark, type SkinSel } from './skin';
 import { HAIR_ACCESSORIES, ANCHOR_KINDS, hairAnchors, accAnchor, type AnchorK } from './hairAcc';
 
@@ -59,6 +60,12 @@ export interface Look {
   skinSel?: SkinSel;
   /** skin details: freckles, moles, beauty spots, birthmarks, vitiligo, scars, flush (opt-in, ≤ 24) */
   skinMarks?: SkinMark[];
+  /** character lines, 0 … 1 each (sumanova-us-114; opt-in) */
+  lines?: Lines;
+  /** cheek dimples: a soft dent in the face surface + shading that appears with a smile */
+  dimples?: Dimples;
+  /** the age stage chosen in the studio (only restores the UI — values live in lines / tune) */
+  age?: Age;
   expression: Expression;
   pose: Pose;
 }
@@ -114,6 +121,9 @@ export function normalizeLook(raw: unknown): Look {
     ...accAtOf(r.accAt),
     ...(normalizeSkinSel(r.skinSel) ? { skinSel: normalizeSkinSel(r.skinSel) } : {}),
     ...(normalizeMarks(r.skinMarks) ? { skinMarks: normalizeMarks(r.skinMarks) } : {}),
+    ...(normalizeLines(r.lines) ? { lines: normalizeLines(r.lines) } : {}),
+    ...(normalizeDimples(r.dimples) ? { dimples: normalizeDimples(r.dimples) } : {}),
+    ...(normalizeAge(r.age) ? { age: normalizeAge(r.age) } : {}),
     expression: EXPRESSIONS.includes(r.expression as Expression) ? (r.expression as Expression) : 'happy',
     pose: POSES.includes(r.pose as Pose) ? (r.pose as Pose) : 'standing',
   };

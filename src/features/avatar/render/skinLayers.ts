@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { surfaceZ, type HeadShape } from '../sculpt';
 import type { SkinMark } from '../look/skin';
 import type { FaceLayout } from './faceLayout';
+import type { Dimples, ExprWeights, Lines } from '../look/age';
 
 /**
  * Skin layers (sumanova-us-113) — the shared, UV-free skin-mark system of the skin material.
@@ -30,11 +31,35 @@ export interface SkinLayerUniforms {
   uLay: { value: THREE.Vector4 };
   /** x: 0 head / 1 body / 2 hands */
   uSpace: { value: THREE.Vector4 };
+  /** character lines (sumanova-us-114): forehead, frown, crow, smile | marionette, neck, ageSpots, dimple shade */
+  uLines0: { value: THREE.Vector4 };
+  uLines1: { value: THREE.Vector4 };
+  /** expression weights: smile, laugh, surprise, frown | squint, side, er, mouth width */
+  uExpr0: { value: THREE.Vector4 };
+  uExpr1: { value: THREE.Vector4 };
+  /** dimples: side bits (1 left, 2 right), size, height, — */
+  uDimple: { value: THREE.Vector4 };
 }
 
 export function emptyLayers(): SkinLayerUniforms {
   const v4 = (n: number) => Array.from({ length: n }, () => new THREE.Vector4());
-  return { uMarkP: { value: v4(MAX_POINTS) }, uMarkC: { value: v4(MAX_POINTS) }, uMarkD: { value: v4(MAX_POINTS) }, uArea: { value: v4(MAX_AREAS) }, uAreaC: { value: v4(MAX_AREAS) }, uLay: { value: new THREE.Vector4(0.127, -0.025, -0.1, -0.205) }, uSpace: { value: new THREE.Vector4() } };
+  return { uMarkP: { value: v4(MAX_POINTS) }, uMarkC: { value: v4(MAX_POINTS) }, uMarkD: { value: v4(MAX_POINTS) }, uArea: { value: v4(MAX_AREAS) }, uAreaC: { value: v4(MAX_AREAS) }, uLay: { value: new THREE.Vector4(0.127, -0.025, -0.1, -0.205) }, uSpace: { value: new THREE.Vector4() }, uLines0: { value: new THREE.Vector4() }, uLines1: { value: new THREE.Vector4() }, uExpr0: { value: new THREE.Vector4() }, uExpr1: { value: new THREE.Vector4() }, uDimple: { value: new THREE.Vector4() } };
+}
+
+/**
+ * Character lines, dimple shading and expression weights (sumanova-us-114) for one mesh. Returns
+ * how many are active (0 = the plain material). Lines at amount 0 stay off even when an expression
+ * would deepen them — except a faint natural crease (crow's feet, smile line) while laughing.
+ */
+export function packCharacter(u: SkinLayerUniforms, lines: Lines | undefined, dimples: Dimples | undefined, w: ExprWeights, lay: FaceLayout | null): number {
+  const l = lines;
+  u.uLines0.value.set(l?.forehead ?? 0, l?.frown ?? 0, l?.crow ?? 0, l?.smile ?? 0);
+  const dOn = dimples && dimples.cheek !== 'none';
+  u.uLines1.value.set(l?.marionette ?? 0, l?.neck ?? 0, l?.ageSpots ?? 0, dOn ? 0.4 + 0.6 * dimples!.depth : 0);
+  u.uExpr0.value.set(w.smile, w.laugh, w.surprise, w.frown);
+  u.uExpr1.value.set(w.squint, w.side, lay?.er ?? 0.071, lay?.mouthW ?? 1);
+  u.uDimple.value.set(dOn ? (dimples!.cheek === 'left' ? 1 : dimples!.cheek === 'right' ? 2 : 3) : 0, dimples?.size ?? 0, dimples?.height ?? 0, 0);
+  return (l ? 1 : 0) + (dOn ? 1 : 0);
 }
 
 // moles / beauty spots default to a deeper shade of the person's own skin (the shader), so they read on every depth
@@ -120,6 +145,7 @@ export const SKIN_LAYERS_FRAG = /* glsl */ `
 uniform vec4 uMarkP[${MAX_POINTS}]; uniform vec4 uMarkC[${MAX_POINTS}]; uniform vec4 uMarkD[${MAX_POINTS}];
 uniform vec4 uArea[${MAX_AREAS}]; uniform vec4 uAreaC[${MAX_AREAS}];
 uniform vec4 uLay; uniform vec4 uSpace;
+uniform vec4 uLines0; uniform vec4 uLines1; uniform vec4 uExpr0; uniform vec4 uExpr1; uniform vec4 uDimple;
 varying vec3 vRest;
 float slHash(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
 float slNoise(vec3 x) {
@@ -146,8 +172,111 @@ float slRegion(float code, vec3 p, float sym) {
   if (code < 13.5) return uSpace.x > 1.5 ? 1.0 : smoothstep(0.2, 0.24, abs(p.x)) * step(1.0, p.y) * (1.0 - smoothstep(1.7, 1.78, p.y));
   return 1.0;
 }
+// a soft line along segment a→b in the face plane, fading at both ends (head space)
+float slLine(vec3 p, vec2 a, vec2 b, float w) {
+  vec2 ab = b - a;
+  float t = clamp(dot(p.xy - a, ab) / max(dot(ab, ab), 1e-8), 0.0, 1.0);
+  float d = length(p.xy - (a + ab * t));
+  float ends = smoothstep(0.0, 0.25, t) * smoothstep(1.0, 0.75, t);
+  return (1.0 - smoothstep(w * 0.35, w, d)) * ends * step(0.05, p.z);
+}
+// character lines and dimple shading (sumanova-us-114): a darker, slightly rosier skin — never grey
+vec3 slCharacter(vec3 c, vec3 p) {
+  vec3 lineC = c * vec3(0.62, 0.48, 0.46);
+  float smile = uExpr0.x, laugh = uExpr0.y, surprise = uExpr0.z, frown = uExpr0.w, squint = uExpr1.x;
+  if (uSpace.x < 0.5) {
+    float ex = uLay.x, ey = uLay.y, ny = uLay.z, my = uLay.w, er = uExpr1.z, mw = uExpr1.w;
+    float m = 0.0;
+    // forehead: 2–4 soft arcs above the brows (deeper when surprised)
+    float fh = uLines0.x * (0.75 + 0.5 * surprise);
+    if (fh > 0.0) {
+      for (int i = 0; i < 4; i++) {
+        float fi = float(i);
+        if (fi > 1.0 + fh * 2.5) break;
+        float y0 = ey + 0.15 + fi * 0.03;
+        float hw = 0.06 + 0.05 * fh - fi * 0.008;
+        float yy = y0 - 0.025 * (p.x / max(hw, 0.01)) * (p.x / max(hw, 0.01));
+        float d = abs(p.y - yy);
+        float ends = smoothstep(hw, hw * 0.6, abs(p.x));
+        m = max(m, (1.0 - smoothstep(0.0025, 0.009, d)) * ends * step(0.05, p.z) * fh);
+      }
+    }
+    // frown: short vertical lines between the brows (deeper when frowning)
+    float fr = uLines0.y * (0.7 + 0.6 * frown);
+    if (fr > 0.0) for (int s = 0; s < 2; s++) {
+      float sx = s == 0 ? -1.0 : 1.0;
+      m = max(m, slLine(p, vec2(sx * 0.016, ey + 0.05), vec2(sx * 0.012, ey + 0.1), 0.009) * fr);
+    }
+    // crow's feet: fanning lines at the outer eye corners (with squint / laugh; a faint crease when laughing)
+    for (int s = 0; s < 2; s++) {
+      float sx = s == 0 ? -1.0 : 1.0;
+      float sideW = uExpr1.y == 0.0 ? 1.0 : (uExpr1.y * sx > 0.0 ? 1.0 : 0.4);
+      float cw = uLines0.z * (0.6 + 0.7 * squint * sideW) + 0.18 * laugh;
+      if (cw <= 0.0) continue;
+      vec2 o = vec2(sx * (ex + er * 1.32), ey - 0.004);
+      for (int k = 0; k < 3; k++) {
+        float an = (float(k) - 1.0) * 0.42;
+        vec2 dir = vec2(sx * cos(an), sin(an));
+        m = max(m, slLine(p, o, o + dir * (0.034 + 0.016 * uLines0.z), 0.009) * cw);
+      }
+    }
+    // smile lines: nose wing → past the mouth corner (deeper with a smile; a faint crease when laughing)
+    float sl = uLines0.w * (0.6 + 0.6 * smile) + 0.15 * laugh;
+    if (sl > 0.0) for (int s = 0; s < 2; s++) {
+      float sx = s == 0 ? -1.0 : 1.0;
+      m = max(m, slLine(p, vec2(sx * 0.055, ny + 0.012), vec2(sx * (0.09 + 0.025 * mw), my - 0.012), 0.011) * sl);
+    }
+    // marionette: short lines down from the mouth corners
+    float mr = uLines1.x;
+    if (mr > 0.0) for (int s = 0; s < 2; s++) {
+      float sx = s == 0 ? -1.0 : 1.0;
+      m = max(m, slLine(p, vec2(sx * 0.07 * mw, my - 0.012), vec2(sx * 0.075 * mw, my - 0.06), 0.01) * mr);
+    }
+    c = mix(c, lineC, clamp(m, 0.0, 1.0) * 0.85);
+    // age spots: a few soft light-brown spots on the cheeks and temples
+    if (uLines1.z > 0.0) {
+      vec3 cell = floor(p * 38.0);
+      float h = slHash(cell + 11.0);
+      vec3 ctr = (cell + vec3(slHash(cell + 1.7), slHash(cell + 5.3), slHash(cell + 8.9))) / 38.0;
+      float spot = (1.0 - smoothstep(0.003, 0.008, length(p - ctr))) * step(1.0 - uLines1.z * 0.55, h);
+      float region = max(slBlob(vec3(abs(p.x), p.yz), vec2(ex + 0.05, ey - 0.06), vec2(0.07, 0.07)), slBlob(vec3(abs(p.x), p.yz), vec2(ex + 0.08, ey + 0.1), vec2(0.05, 0.06)));
+      c = mix(c, c * vec3(0.84, 0.72, 0.6), spot * region * 0.7);
+    }
+    // dimple shading: a soft crescent in the dent, shows with a smile
+    if (uLines1.w > 0.0) for (int s = 0; s < 2; s++) {
+      float sx = s == 0 ? -1.0 : 1.0;
+      float bit = sx > 0.0 ? mod(uDimple.x, 2.0) : floor(uDimple.x / 2.0);
+      if (bit < 0.5) continue;
+      vec2 dc = vec2(sx * 0.15 * (ex / 0.127), my + 0.008 + 0.028 * uDimple.z);
+      float r = 0.011 + 0.011 * uDimple.y;
+      vec2 q = (p.xy - dc - vec2(sx * r * 0.25, 0.0)) / vec2(r, r * 1.15);
+      float d = (1.0 - smoothstep(0.35, 1.0, length(q))) * step(0.05, p.z);
+      c = mix(c, lineC, d * uLines1.w * (0.18 + 0.62 * smile));
+    }
+  } else if (uSpace.x < 1.5) {
+    // neck bands (bind pose): 1–2 soft horizontal creases on the front of the neck
+    float nk = uLines1.y;
+    if (nk > 0.0) {
+      float m = 0.0;
+      for (int i = 0; i < 2; i++) {
+        float fi = float(i);
+        if (fi > nk * 1.6) break;
+        float y0 = 1.86 + fi * 0.045 + 0.012 * (p.x / 0.08) * (p.x / 0.08);
+        m = max(m, (1.0 - smoothstep(0.003, 0.01, abs(p.y - y0))) * smoothstep(0.085, 0.05, abs(p.x)) * step(-0.01, p.z));
+      }
+      c = mix(c, lineC, m * nk * 0.6);
+    }
+  } else if (uLines1.z > 0.0) {
+    // age spots on the backs of the hands
+    vec3 cell = floor(p * 45.0);
+    vec3 ctr = (cell + vec3(slHash(cell + 1.7), slHash(cell + 5.3), slHash(cell + 8.9))) / 45.0;
+    float spot = (1.0 - smoothstep(0.003, 0.007, length(p - ctr))) * step(1.0 - uLines1.z * 0.5, slHash(cell + 11.0));
+    c = mix(c, c * vec3(0.84, 0.72, 0.6), spot * 0.6);
+  }
+  return c;
+}
 vec3 skinLayers(vec3 base, vec3 p) {
-  vec3 c = base;
+  vec3 c = slCharacter(base, p);
   float lum = dot(base, vec3(0.2126, 0.7152, 0.0722));
   for (int i = 0; i < ${MAX_AREAS}; i++) {
     vec4 a = uArea[i];

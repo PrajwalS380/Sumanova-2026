@@ -6,7 +6,8 @@ import { mix, shellGeometry, smooth, softDot, surfaceShape, surfaceTube, surface
 import type { BeardP, BrowP, EarP, EyeP, LashP, MouthP, NoseP } from '../look/face';
 import type { Expression, Tune } from '../look/config';
 import { faceLayout, noseLayoutOf, type FaceLayout } from './faceLayout';
-import { emptyLayers, packLayers, SKIN_LAYERS_FRAG, type SkinLayerUniforms } from './skinLayers';
+import { emptyLayers, packCharacter, packLayers, SKIN_LAYERS_FRAG, type SkinLayerUniforms } from './skinLayers';
+import { exprWeights, type Dimples, type Lines } from '../look/age';
 import type { SkinMark } from '../look/skin';
 import type { Undertone } from '../look/palettes';
 import type { HearingP, PiercingP } from '../look/extras';
@@ -108,6 +109,9 @@ export interface FaceProps {
   under?: Undertone;
   /** skin details (sumanova-us-113) */
   marks?: SkinMark[];
+  /** character lines and dimples (sumanova-us-114) */
+  lines?: Lines;
+  dimples?: Dimples;
   /** face sliders (sumanova-us-112; placement keys are read here, shape keys are already in h) */
   tune: Partial<Tune>;
   expression: Expression;
@@ -124,7 +128,8 @@ export function Face(f: FaceProps) {
   const headGeo = useMemo(() => (sculpted ? null : shellGeometry(f.h, () => 1)), [f.h, sculpted]);
   const { mouthY } = lay;
   const layerU = useMemo(() => emptyLayers(), []);
-  const hasMarks = packLayers(layerU, f.marks, 'head', h, lay) > 0;
+  // skin details (us-113) + character lines, dimple shading and expression weights (us-114)
+  const hasMarks = packLayers(layerU, f.marks, 'head', h, lay) + packCharacter(layerU, f.lines, f.dimples, exprWeights(f.expression), lay) > 0;
   const lipColor = f.colors.lips ?? lipTone(skin, f.under);
   return (
     <group>
