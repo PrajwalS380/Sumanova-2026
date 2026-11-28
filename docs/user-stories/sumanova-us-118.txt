@@ -1,27 +1,170 @@
-SUMANOVA — AVATAR USER STORY (prompt-style)
-PART 3 — EYES, BROWS & LASHES
-Baseline: build-103
+SUMANOVA — AVATAR USER STORY (detailed prompt)
+PART 3 — EYES, BROWS & LASHES (3/5)
+Baseline: build-103 (code as of SUM-202601 @ 317885f: SCULPT_VERSION 108, snv-thumbs-v41)
+Build order (eyes): us-116 → us-117 → us-118 → us-119 → us-120.
+  Depends on (hard): us-116 `EyeMat` — the procedural iris with the pattern hook
+  `uIrisPattern` and per-eye colours `uIrisColL` / `uIrisColR`. This story ADDS patterns and
+  pupil shapes inside that shader; it does not create a second eye material.
+  Uses (soft): us-117 pupil scale (pupil shapes must scale with it; if us-117 is absent the
+  static pupil size from us-116 is used).
+  Provides for later stories: `look.iris` (step 1) and the colour keys `eyesR` / `eyesAcc`
+  — us-185 (live mirroring) and stickers just render them; us-115 makeup does not touch
+  the iris.
+  Not here: eye size/spacing (us-112/us-116), gaze and blinks (us-117), brows (us-119),
+  lids and lashes (us-120), eye patches / glasses (accessories stories).
 
-sumanova-us-118 · EYES 3/5 · Iris variety
-STORY:  As a user, I want iris patterns like mine or fun ones (heterochromia, two-tone).
-TODAY:  One colour per eye pair.
-PROMPT: Add colour.eyeL / eyeR (optional), iris pattern (plain, flecked, central
-        heterochromia, sunburst, ring) and fun lenses (galaxy, cat-slit, heart pupils, star
-        pupils — all procedural).
-ACCEPT: - 5 patterns × any colour; heterochromia renders per eye; saved looks unaffected.
-WIN:    More eye personalisation than Bitmoji.
+=========================================================================================
+sumanova-us-118 · Iris variety — my exact eyes, heterochromia, and fun lenses
+=========================================================================================
 
-RULES (apply to this story):
+USER STORY
+  As a SUMANOVA user, I want my avatar's irises to match mine — hazel with a gold ring,
+  green with brown flecks, two different coloured eyes, a brown patch in a blue eye, a
+  cloudy eye — and, for fun, special lenses like galaxy, cat-slit or heart pupils, so my
+  eyes are truly mine and more personal than any Bitmoji.
+
+WHY (what the app has today)
+  - One colour for both eyes (Look.color.eyes) from the 26-colour EYES palette
+    (look/palettes.ts); us-116 gives that colour natural fibres, a collarette and a limbal
+    ring, but every iris has the SAME structure.
+  - No per-eye colours (heterochromia), no second iris colour (central / sectoral
+    heterochromia, flecks, hazel rings), no low-vision representation, no fun lenses or
+    pupil shapes.
+  - The selfie measures one median iris colour for both eyes (selfie/analyze.ts).
+
+-----------------------------------------------------------------------------------------
+PROMPT (paste this to Claude)
+-----------------------------------------------------------------------------------------
+Implement sumanova-us-118 in the SUMANOVA repo (branch SUM-202601). Read CLAUDE.md first and
+confirm us-116 (EyeMat) is built. Scope: render/eyeMat.ts (patterns + pupil shapes),
+render/Face.tsx (pass per-eye uniforms), look/config.ts, look/palettes.ts (extra natural
+iris colours), editor/categories.ts + AvatarStudio.tsx (Eyes panel), selfie/analyze.ts +
+selfie/generate.ts, the harness, tests, i18n.
+
+1) DATA — look/config.ts
+   a. Colour keys (append to COLOR_KEYS, nullable, normalised):
+        eyesR   — right-eye colour; null = same as `eyes` (left / both)
+        eyesAcc — accent colour for rings, flecks, sectors, lens effects; null = auto
+                  (derived from the main colour: lighter gold for hazel rings, etc.)
+   b. `look.iris?` (optional, normalised; undefined = today's natural iris exactly):
+        pattern : 'natural' | 'ring' (central heterochromia: accent around the pupil)
+                | 'flecks' | 'sector' (a wedge of accent colour) | 'sunburst'
+                | 'limbal' (bold dark ring) | 'cloudy' (soft milky cornea — low vision)
+        patternEye : 'both' | 'left' | 'right'   (where the pattern applies)
+        amount  : 0 … 1 (strength / size of ring, flecks, sector, cloudiness)
+        angle   : 0 … 1 (sector position around the iris)
+        lens    : 'none' | 'galaxy' | 'catslit' | 'heart' | 'star' | 'flower' | 'ring-glow'
+                | 'spiral' | 'mirror' | 'snow'   (fun lenses; override the pattern visually)
+        lensEye : 'both' | 'left' | 'right'
+   c. Old looks: only `color.eyes` → both eyes natural, pixel-identical to us-116's render.
+
+2) PATTERNS — render/eyeMat.ts (inside us-116's procedural iris)
+   - ring: accent colour from the pupil out to the collarette (amount = how far), soft edge
+     (classic hazel: green/brown outer + gold ring).
+   - flecks: 6–14 small accent spots scattered in the iris (seeded per avatar so they
+     don't change between renders), amount = count/size.
+   - sector: an accent wedge (angle, width by amount) — sectoral heterochromia.
+   - sunburst: accent streaks radiating from the pupil.
+   - limbal: stronger, wider dark outer ring (overrides EyeP.ring visually).
+   - cloudy: a soft milky-blue film over the iris and pupil (amount), dignified, not "zombie";
+     catch-lights stay (it's still a living eye).
+   - All patterns keep the us-116 fibre texture and parallax underneath, work in every eye
+     colour, read at 160 px, and never shimmer.
+
+3) PER-EYE COLOURS (complete heterochromia)
+   - uIrisColL = color.eyes, uIrisColR = color.eyesR ?? color.eyes. Pattern/lens apply to
+     the eyes chosen by patternEye / lensEye. Left/right are the AVATAR's left/right; the
+     UI shows them as seen in the mirror-style preview with clear "Left eye / Right eye"
+     labels.
+
+4) FUN LENSES & PUPIL SHAPES
+   - galaxy: deep blue-violet with stars and a nebula swirl (accent colour tints it);
+     catslit: vertical slit pupil + bright iris; heart / star / flower: pupil shapes
+     (signed-distance shapes in the shader, scaled by us-117's pupil value); ring-glow: a
+     softly emissive ring (keep emissive low so it doesn't bloom on phones); spiral;
+     mirror: reflective silver iris; snow: white iris with a pale pupil ring (fun, not
+     medical-looking).
+   - Pupil shapes respond to the same pupil scale (light, surprise) as round pupils.
+   - Lenses are fun options — never selected by random looks or the selfie.
+
+5) EXTRA NATURAL COLOURS — look/palettes.ts
+   Append (never reorder) ~14 natural iris colours missing today: hazel green, hazel brown,
+   amber, honey, grey-blue, steel grey, grey-green, deep green, olive, light brown,
+   very dark brown (near-black but still textured), violet-grey, icy blue, teal-green.
+   The colour rail groups "Natural" (original + new) and "Fun" (the existing bright ones).
+
+6) STUDIO UI — Eyes category (Face & body tab)
+   Under the eye-shape grid and the existing eye colour rail, add an "Iris" section:
+   - "Both eyes / Different eyes" toggle → when different: Left and Right colour rails.
+   - Pattern chips (Natural, Ring, Flecks, Sector, Sunburst, Bold ring, Cloudy) + Amount
+     (+ Angle for Sector) + Accent colour rail (with "Auto") + "Which eye" chips.
+   - "Fun lenses" grid with live thumbnails (frame 'eyes') + "Which eye".
+   - Camera zooms to the eyes frame while editing the iris. Labels translated (en, hi,
+     kn, ta, te) via tools/i18n TSV + build.
+
+7) SELFIE — selfie/analyze.ts + generate.ts
+   - Measure the left and right iris colours separately (the median is already built from
+     4 samples — keep the per-eye values). If ΔE2000 between the eyes > 12 and photo quality
+     is good, OFFER "Different eye colours" on the result screen (don't force it).
+   - Detect a lighter ring around the pupil vs the outer iris (two radii) → suggest
+     pattern 'ring' with the measured accent. Use the new natural colours for matching.
+   - All on-device; never selects a fun lens.
+
+8) HARNESS — e2e/avatar-harness/main.tsx
+   - Reuse existing params; add &iris=<json> and &eyecolr=<hex>, &eyeacc=<hex>
+     (&eyecol from us-116 if present).
+   - Review sheets (frame=eyes and frame=face): (a) 7 patterns × 4 base colours (brown,
+     hazel, green, blue); (b) heterochromia pairs; (c) 9 fun lenses; (d) pupil shapes at
+     pupil scale 0.7 / 1 / 1.3; (e) cloudy on light and deep skin for a dignity review.
+
+9) CACHES
+   - No geometry change: no SCULPT_VERSION bump. Thumbnails for natural eyes must be
+     unchanged (A1); the new lens/pattern thumbnails are new keys — bump the snv-thumbs-vN
+     store only if existing thumbnails change. Starter pictures pixel-identical.
+
+-----------------------------------------------------------------------------------------
+ACCEPTANCE CRITERIA (attach sheets)
+-----------------------------------------------------------------------------------------
+ A1 Old looks and the 12 starters render pixel-identical (no iris field → natural).
+ A2 Each pattern is clearly recognisable in the 160 px face thumbnail on brown, hazel,
+    green and blue eyes, and works on one or both eyes.
+ A3 Heterochromia: left/right colours render on the correct eyes, labels are unambiguous.
+ A4 Fun lenses: all 9 render, pupil shapes scale with light/surprise (us-117), no bloom or
+    flicker on a mid-range phone; never chosen by random looks or the selfie.
+ A5 Cloudy option looks dignified (owner review), keeps catch-lights.
+ A6 Selfie: per-eye colours measured; heterochromia and ring suggestions appear only when
+    clearly present and are optional.
+ A7 Performance: same mesh/draw-call count as us-116; shader cost unchanged within 10 %.
+ A8 Quality gates: npm run typecheck, npm test, npm run build green; text translated.
+
+-----------------------------------------------------------------------------------------
+TESTS TO ADD
+-----------------------------------------------------------------------------------------
+ - look/config: eyesR / eyesAcc / iris normalisation (enums, clamps, defaults); old looks
+   unchanged; palette append-only (old EYES indices keep their colours).
+ - eyeMat: pattern + lens enum ↔ shader integer mapping is complete; flecks seed is stable
+   for a given look.
+ - selfie: per-eye colour difference → heterochromia offer only above the threshold.
+
+-----------------------------------------------------------------------------------------
+OUT OF SCOPE (other stories)
+-----------------------------------------------------------------------------------------
+ - Eye proportions and material base (us-116), eye motion (us-117), brows (us-119), lids
+   and lashes (us-120), eye makeup (us-115), glasses and eye patches (accessories).
+
+-----------------------------------------------------------------------------------------
+RULES
+-----------------------------------------------------------------------------------------
  - Original only: no Snapchat/Bitmoji assets, names, layouts, logos or yellow; no brands.
- - ₹0: free / open-source only; everything procedural or made in-house; no paid assets.
- - Smooth on a mid-range Android phone: geometry built in the worker (sculpt3d/async.ts),
-   cached; keep per-avatar triangles within the agreed budget; reduce-motion and data saver
-   respected; ≤ 8 canvases per harness page.
- - Saved avatars must keep working: never shift variant ids; extend normalizeLook() for any
-   new field; old looks get sensible defaults.
- - Bump SCULPT_VERSION (sculpt3d/jobs.ts) when a builder output changes and snv-thumbs-vN
-   (editor/thumbs.tsx) when the rendered look changes; re-render starter pictures
-   (e2e/preset-images.e2e.cjs); re-run the duplicate checker (?dupes=<slot>) for new catalogues.
+ - ₹0: procedural shaders only; no paid assets.
+ - Respectful representation (heterochromia, cloudy/low-vision) with neutral wording;
+   nothing applied by default.
+ - Smooth on a mid-range Android phone; WebGL1-safe; ≤ 8 canvases per harness page.
+ - Never reorder palettes or shift ids; old looks must keep working.
  - Verify visually in the harness (npx vite --config vite.avatar-test.config.ts, port 5199)
-   with before/after screenshots; npm run typecheck, npm test, npm run build stay green.
- - New UI text → tools/i18n TSV line + rebuild (en/hi/kn/ta/te).
+   before claiming done; restart the harness if a change doesn't show.
+ - Commit as PrajwalS380 <181549311+PrajwalS380@users.noreply.github.com> on SUM-202601,
+   with the story id `sumanova-us-118` in the message, no model names; `[skip ci]` for
+   in-progress pushes, the final story commit must change a non-docs file (CLAUDE.md);
+   after pushing, share the Android SUMANOVA.apk and iPhone SUMANOVA-unsigned.ipa links
+   from the new build-N release.

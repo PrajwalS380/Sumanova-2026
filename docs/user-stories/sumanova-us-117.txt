@@ -1,27 +1,188 @@
-SUMANOVA — AVATAR USER STORY (prompt-style)
-PART 3 — EYES, BROWS & LASHES
-Baseline: build-103
+SUMANOVA — AVATAR USER STORY (detailed prompt)
+PART 3 — EYES, BROWS & LASHES (2/5)
+Baseline: build-103 (code as of SUM-202601 @ d59c28f: SCULPT_VERSION 108, snv-thumbs-v41)
+Build order (eyes): us-116 → us-117 → us-118 → us-119 → us-120.
+  Depends on (hard): us-116 `EyeMat` uniforms — uGaze (iris/pupil direction), uPupil,
+  uLidUpper / uLidLower (lid contact shadow). This story DRIVES them; it does not rebuild
+  the eye. If us-116 is not built, build it first.
+  Uses if present (soft): us-114 `exprWeights` (smile → squint; fallback to the table in
+  step 4 if absent); us-108's capture-at-rest pattern (`withHairAtRest`, render/hairMotion.ts)
+  — extend the SAME mechanism to eyes (one "still" switch for captures), don't add a
+  second one.
+  Provides for later stories:
+    - `EyeController` (render/eyeMotion.ts) with a public API: setTarget(), setOverride()
+      (gaze/blink/pupil from outside), and personality parameters — us-184 (personality
+      idle) tunes its glance/blink style; us-185 (live face mirroring, Avatar Cam) uses
+      setOverride() to drive gaze + blinks from face tracking; us-181 (facial rig) reads
+      the same blink/squint values for the lids.
+    - lid motion values (upper/lower lid angle per eye) — us-120 (new lid shapes) consumes
+      them instead of animating lids itself.
+  Not here: idle personality presets (us-184), body/head idle (us-184), face tracking
+  (us-185), brows motion (us-119), lid geometry (us-120).
 
-sumanova-us-117 · EYES 2/5 · Eyes that look and react
-STORY:  As a user, I want my avatar's eyes to look at me, glance around and smile with me.
-TODAY:  Blink only.
-PROMPT: Add an eye controller: micro-saccades, look-at (camera in studio, the finger/cursor
-        while editing, chat partner direction in stickers), lids follow gaze, Duchenne squint
-        when happy/laughing, pupils widen in dim scenes. Disable for reduce-motion.
-ACCEPT: - In the studio the eyes follow the pointer smoothly; captures are deterministic.
-WIN:    Eye contact — Bitmoji avatars don't track you.
+=========================================================================================
+sumanova-us-117 · Eyes that look and react — gaze, natural blinks, smile squint, pupils
+=========================================================================================
 
-RULES (apply to this story):
+USER STORY
+  As a SUMANOVA user, I want my avatar's eyes to feel alive — to look at me, follow my
+  finger while I edit, glance around naturally, blink like a real person, squint warmly
+  when smiling and react to light — so my avatar feels present and personal, unlike
+  Bitmoji avatars that never look at you.
+
+WHY (what the app has today — render/Face.tsx Eyes())
+  - Only a blink: every eye blinks on a fixed 4.6 s cycle (offset by a random seed), the
+    upper lid rotates closed for 0.16 s. No double blinks, no blink on big eye movements.
+  - The eyes never move: iris and pupil always point straight ahead, even while the head
+    turns (SculptBody idles the head yaw ±0.16 rad) — so the eyes "drift" with the head
+    instead of holding a target.
+  - No look-at (camera, finger, other avatar), no saccades or glances.
+  - Lids don't follow vertical gaze; the lower lid doesn't rise with a smile; pupils have
+    one size per expression.
+  - Reduce-motion, thumbnails and captures have no special handling for the eyes (the
+    blink can be caught mid-close in a capture).
+
+-----------------------------------------------------------------------------------------
+PROMPT (paste this to Claude)
+-----------------------------------------------------------------------------------------
+Implement sumanova-us-117 in the SUMANOVA repo (branch SUM-202601). Read CLAUDE.md first and
+confirm us-116 (EyeMat) is built. Scope: a new render/eyeMotion.ts (pure TS controller,
+unit-testable), render/Face.tsx (wire the controller to EyeMat + lid groups),
+render/SculptBody.tsx (expose head orientation), AvatarStage.tsx (pointer target,
+capture still), render/hairMotion.ts (generalise the "still" switch), the harness, tests.
+No changes to Look data or catalogues.
+
+1) EYE CONTROLLER — render/eyeMotion.ts
+   a. `class EyeController { step(dt, ctx): EyeState }`, one per Face instance, no
+      allocations inside step(). EyeState per eye: gaze yaw/pitch (rad), upper/lower lid
+      (0 open … 1 closed, plus extra lower-lid lift), pupil scale.
+   b. Fixed-rate logic (works the same at 30/60/120 fps; clamp dt; reset after > 0.25 s
+      gaps like hairMotion).
+   c. Public API: setTarget(worldPoint | null), setOverride(partial EyeState | null),
+      setPersonality({ glanceRate, glanceRange, blinkRate, doubleBlink }) with defaults
+      (us-184 will add presets), setStill(boolean).
+
+2) GAZE
+   a. Target modes, in priority order: override (us-185) → explicit target (pointer in
+      studio, step 6) → camera (looking at the viewer) → idle glances.
+   b. Saccades: the gaze jumps quickly (50–80 ms, ease-out) to a new point, then holds;
+      micro-saccades (±0.5°) every 0.5–2 s while holding; idle glances every 2–6 s to a
+      nearby point (±12° yaw, ±6° pitch), returning to the main target.
+   c. Head compensation: compute the gaze in HEAD space from the world target using the
+      head bone's current world orientation (SculptBody's idle yaw/tilt), so the eyes hold
+      the target while the head drifts (vestibular-ocular behaviour). Limits: yaw ±28°,
+      pitch ±18°; beyond that the eyes rest at the limit.
+   d. Convergence: both eyes aim at the same point (slight inward rotation for near
+      targets like the pointer), capped so it never looks cross-eyed.
+   e. Apply: rotate the eye group (or set EyeMat uGaze — whichever us-116 exposes as the
+      canonical path) — iris, pupil, catch-light geometry stay correct (catch-light stays
+      tied to the light, not to the iris).
+
+3) BLINKS & LIDS
+   - Natural blink timing: random intervals 2.5–6 s (personality blinkRate), close 70 ms,
+     hold 30 ms, open 120 ms (asymmetric), 15 % double blinks, a blink with most large
+     saccades (> 15°).
+   - Lid follow: the upper lid lowers when looking down and lifts slightly when looking up;
+     the lower lid follows a little (no white showing above the iris when looking down).
+   - Expressions keep their base lid poses (surprised wide, angry/sad, sleeping, wink,
+     laughing closed) — the controller adds motion on top, and does not blink an eye that
+     the expression already closes.
+   - Output the per-eye lid values (EyeState) and feed BOTH the lid groups' rotation and
+     EyeMat uLidUpper/uLidLower (contact shadow follows blinks). us-120 will consume the
+     same values for its new lid shapes.
+
+4) SMILE SQUINT (Duchenne)
+   - Lower lid lifts and the upper lid lowers slightly with smile intensity: from us-114
+     exprWeights.smile/laugh if present, else the table happy 0.6, laughing 1, blushing
+     0.5, winking 0.6 (open eye), tongue 0.4, others 0. Eases in/out over 200 ms when the
+     expression changes.
+
+5) PUPILS
+   - Pupil scale = base (EyeP.pupil, expression rules from us-116) × light response
+     (uniform `ambientLevel`: 1 in the studio, lower on dark profile scenes — read from
+     components/Scene if it exposes a brightness, else 1) × a gentle slow oscillation
+     (±3 %, 0.2–0.5 Hz). Surprise briefly constricts (keep the existing rule).
+
+6) LOOK-AT IN THE STUDIO & ELSEWHERE — AvatarStage.tsx
+   - Studio (interactive stage): pointer / touch position on the canvas → a world point
+     on a plane ~0.6 m in front of the face → controller.setTarget(). While the user drags
+     to rotate the avatar, the eyes keep looking at the camera instead. 3 s after the last
+     pointer move → back to camera + idle glances.
+   - Non-interactive stages (profile, map, friend cards, duo): look at the camera with idle
+     glances; duo / multi-avatar scenes may look at each other occasionally (cheap: target
+     = the other avatar's head).
+   - Small sizes (avatar < 80 px tall on screen, map pins, lists): skip saccades/glances
+     (invisible) and only blink — saves CPU.
+
+7) STILL MODE — captures, thumbnails, reduce-motion, background
+   - Generalise us-108's capture switch into one `withAvatarAtRest()` (keep
+     `withHairAtRest` as an alias) that also sets every EyeController still: eyes open,
+     looking straight at the camera, no blink, base squint for the expression. Profile
+     pictures, published face/body images (avatarApi.publishImages), thumbnails
+     (animate=false) and starter pictures must never catch a blink or a side glance.
+   - Reduce motion (html.reduce-motion or prefers-reduced-motion): no saccades, glances or
+     pointer-follow; eyes look at the camera; natural blinks KEEP running (they are not
+     vestibular motion) — document this decision in a code comment.
+   - document.hidden / canvas off-screen: pause the controllers.
+
+8) HARNESS — e2e/avatar-harness/main.tsx
+   - Reuse existing params (&anim, &shake, &expr …); add &gaze=yaw,pitch (fixed gaze for
+     review), &blink=0|1, &look=pointer|camera|none.
+   - Add e2e/eye-motion.e2e.cjs (like hair-motion.e2e.cjs): contact sheets of 12 frames for
+     (a) a head shake with the eyes holding the camera, (b) a scripted pointer sweep in the
+     studio, (c) a blink sequence, (d) happy → neutral squint transition.
+
+9) CACHES
+   - No geometry change: no SCULPT_VERSION bump. Thumbnails must be unchanged (still mode):
+     no snv-thumbs bump. Starter pictures pixel-identical.
+
+-----------------------------------------------------------------------------------------
+ACCEPTANCE CRITERIA (attach contact sheets + measurements)
+-----------------------------------------------------------------------------------------
+ A1 Gaze holds: during the head idle and &shake=yaw the eyes keep looking at the camera
+    (iris centre moves < 1.5° from the target direction in screen projection).
+ A2 Studio pointer-follow works on phone touch and desktop mouse, smoothly, within limits,
+    never cross-eyed, returns to the camera after 3 s idle; rotating the avatar doesn't
+    make the eyes chase the finger.
+ A3 Blinks look natural (interval 2.5–6 s, asymmetric speed, occasional doubles, blinks
+    on big saccades); the lid-contact shadow follows the blink; expressions that close an
+    eye are respected.
+ A4 Smile squint visible in happy/laughing; eases in/out.
+ A5 Captures, thumbnails and starter pictures: eyes open, straight, never mid-blink —
+    pixel-identical to before for thumbnails/starters.
+ A6 Reduce motion: no wandering gaze or pointer-follow; blinks continue.
+ A7 Performance: controller ≤ 0.05 ms per avatar per frame, no per-frame allocations;
+    small avatars run blink-only; Map with many avatars stays smooth; paused when hidden.
+ A8 Quality gates: npm run typecheck, npm test, npm run build green.
+
+-----------------------------------------------------------------------------------------
+TESTS TO ADD
+-----------------------------------------------------------------------------------------
+ - render/eyeMotion.test.ts: deterministic with a seeded RNG; frame-rate independence
+   (same state at dt 1/30, 1/60, 1/120 for a scripted input); gaze limits; head
+   compensation (target fixed, head yawed → gaze yaw ≈ −head yaw within limits); blink
+   interval distribution within 2.5–6 s; still mode output; no allocations in step().
+ - capture: withAvatarAtRest sets eyes still and restores them (like the hairMotion test).
+
+-----------------------------------------------------------------------------------------
+OUT OF SCOPE (other stories)
+-----------------------------------------------------------------------------------------
+ - Eye look/material (us-116), iris patterns (us-118), brow motion (us-119), lid & lash
+   geometry (us-120), facial rig and expressions (us-181/us-182), personality idle presets
+   (us-184), live face mirroring (us-185).
+
+-----------------------------------------------------------------------------------------
+RULES
+-----------------------------------------------------------------------------------------
  - Original only: no Snapchat/Bitmoji assets, names, layouts, logos or yellow; no brands.
- - ₹0: free / open-source only; everything procedural or made in-house; no paid assets.
- - Smooth on a mid-range Android phone: geometry built in the worker (sculpt3d/async.ts),
-   cached; keep per-avatar triangles within the agreed budget; reduce-motion and data saver
-   respected; ≤ 8 canvases per harness page.
- - Saved avatars must keep working: never shift variant ids; extend normalizeLook() for any
-   new field; old looks get sensible defaults.
- - Bump SCULPT_VERSION (sculpt3d/jobs.ts) when a builder output changes and snv-thumbs-vN
-   (editor/thumbs.tsx) when the rendered look changes; re-render starter pictures
-   (e2e/preset-images.e2e.cjs); re-run the duplicate checker (?dupes=<slot>) for new catalogues.
+ - ₹0: plain TypeScript; no paid libraries or services.
+ - Smooth on a mid-range Android phone; respect reduce-motion; pause in the background;
+   ≤ 8 canvases per harness page.
+ - No Look / data changes; old looks unaffected.
  - Verify visually in the harness (npx vite --config vite.avatar-test.config.ts, port 5199)
-   with before/after screenshots; npm run typecheck, npm test, npm run build stay green.
- - New UI text → tools/i18n TSV line + rebuild (en/hi/kn/ta/te).
+   before claiming done; restart the harness if a change doesn't show.
+ - Commit as PrajwalS380 <181549311+PrajwalS380@users.noreply.github.com> on SUM-202601,
+   with the story id `sumanova-us-117` in the message, no model names; `[skip ci]` for
+   in-progress pushes, the final story commit must change a non-docs file (CLAUDE.md);
+   after pushing, share the Android SUMANOVA.apk and iPhone SUMANOVA-unsigned.ipa links
+   from the new build-N release.
