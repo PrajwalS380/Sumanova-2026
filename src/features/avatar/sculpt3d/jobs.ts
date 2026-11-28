@@ -25,7 +25,7 @@ export type Job =
   | { k: 'hairAcc'; items: AccItemIn[]; R: number };
 
 /** Bump when any sculpt builder changes its output (invalidates the on-device cache). */
-export const SCULPT_VERSION = 108;
+export const SCULPT_VERSION = 109;
 
 const r3 = (n: number) => Math.round(n * 1000) / 1000;
 export function jobKey(j: Job): string {
