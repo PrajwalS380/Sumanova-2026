@@ -1,28 +1,182 @@
-SUMANOVA — AVATAR USER STORY (prompt-style)
-PART 3 — EYES, BROWS & LASHES
-Baseline: build-103
+SUMANOVA — AVATAR USER STORY (detailed prompt)
+PART 3 — EYES, BROWS & LASHES (4/5)
+Baseline: build-103 (code as of SUM-202601 @ dc16e35: SCULPT_VERSION 108, snv-thumbs-v41)
+Build order (eyes): us-116 → us-117 → us-118 → us-119 → us-120.
+  Depends on (hard):
+    - us-112: the extensible `tune` record + `faceLayout()` — brow sliders are NEW tune keys
+      and the brow position comes from faceLayout (us-112 deliberately left brow height /
+      gap / shape to this story).
+    - us-116: eye proportions (the brows sit relative to the new eye metrics).
+  Uses if present (soft): us-111 faceRelief (brows lie on surfaceZ, which includes the brow
+  ridge — nothing extra to do); us-113 SkinLayers (the soft brow "fill" / shadow under the
+  hairs is a layer kind there; without us-113 draw the fill as today's thin base);
+  us-114 exprWeights + age preset (senior thins brows through `browThick` here);
+  us-117 EyeController (brows lift slightly when the gaze goes up).
+  Provides for later stories:
+    - `browCurve(look, h, side)` — the single brow path; brow piercings (Jewelry.tsx) and
+      makeup use it.
+    - per-side brow motion uniforms (`browL` / `browR`: raise, inner, squeeze) with a public
+      setter — us-181 (facial rig), us-182 (mood mixer) and us-185 (live mirroring) drive
+      them; they must not rebuild brow geometry.
+  Not here: lids/lashes (us-120), eye makeup (us-115), facial-hair (us-131…135).
 
-sumanova-us-119 · EYES 4/5 · Real-hair brows that move
-STORY:  As a user, I want brows made of fine hairs with my exact shape that move with my mood.
-TODAY:  Tube base + strokes; shape only by catalogue.
-PROMPT: Replace the solid tube with a density-mapped strand brow (no hard outline), add
-        sliders: arch height, arch position, thickness, tail length, inner gap, height; per-side
-        brow raise for expressions (left/right independent, e.g. sceptical look); brow colour
-        independent of hair; brow slits keep working.
-ACCEPT: - No visible solid "tube" at 1:1 zoom; sliders and per-side raise work in all moods.
-WIN:    Natural, shapeable brows; Bitmoji brows are stickers.
+=========================================================================================
+sumanova-us-119 · Real-hair brows that move — any shape, any grooming, any mood
+=========================================================================================
 
-RULES (apply to this story):
+USER STORY
+  As a SUMANOVA user, I want my avatar's eyebrows to look like real brow hair — soft at the
+  front, defined through the arch, fine at the tail — in exactly my shape, thickness,
+  colour and grooming (natural, brushed-up, feathered, sleek, bushy, slits, even a
+  unibrow), and to move with my mood, one brow at a time if I'm sceptical, so my
+  expressions read instantly, beyond Bitmoji's sticker-like brows.
+
+WHY (what the app has today — render/Face.tsx Brows(), look/face.ts BROWS)
+  - 100 brow variants (10 families × 10 steps) built from BrowP (thick, arch, archPos, len,
+    tail, inner, slits, feather) — no per-avatar sliders for shape, height or gap.
+  - Each brow = a solid flattened tube (visible hard outline, "painted-on" look) + 16–40
+    short tapered strokes on top, all merged into one mesh.
+  - Expressions only shift the whole brow (surprised +0.04, angry inner −0.028, sad inner
+    +0.03) and the geometry is REBUILT on every expression change; no per-side motion,
+    nothing animated between expressions.
+  - Brow position math is local to Brows() and duplicated for brow piercings
+    (Jewelry.tsx uses ex/ey/er directly).
+  - Selfie only detects "thick or not" (selfie/analyze.ts browThick).
+
+-----------------------------------------------------------------------------------------
+PROMPT (paste this to Claude)
+-----------------------------------------------------------------------------------------
+Implement sumanova-us-119 in the SUMANOVA repo (branch SUM-202601). Read CLAUDE.md first and
+confirm us-112 and us-116 are built. Scope: render/Face.tsx (Brows), a new render/brows.ts
+(browCurve + strand builder + material), look/face.ts (BROWS defaults only — ids stable),
+look/config.ts (tune keys + `look.browStyle`), render/Jewelry.tsx (brow anchors),
+editor/categories.ts + AvatarStudio.tsx (Brows panel), selfie/analyze.ts + generate.ts,
+the harness, tests, i18n.
+
+1) ONE BROW PATH — render/brows.ts
+   - `browCurve(look, h, side)` returns the brow centre-line points (inner → tail), width
+     profile and normal, using faceLayout (us-112) for position and BrowP + tune for shape.
+     Brows(), brow piercings (Jewelry.tsx) and any future brow makeup use ONLY this.
+
+2) SHAPE SLIDERS — tune keys (append to us-112's TUNE_KEYS, −1 … 1, default 0)
+     browHeight (distance above the eye), browGap (inner ends apart/together; −1 joins into a
+     soft unibrow), browArch (arch height), browArchPos (arch toward the nose / tail),
+     browThick, browLength (tail length), browTail (tail drops/lifts), browAngle (overall
+     tilt), browInner (fullness of the inner head).
+   Zero = today's variant exactly. Guard rails: brows never touch the upper lid or the
+   hairline / fringe, at any slider combination.
+
+3) STRAND BROWS (rendering)
+   a. Remove the solid tube. Build each brow from 60–140 fine hair strands (count by
+      thickness/density) generated along browCurve with a DENSITY MAP:
+        head (inner 20 %): short, upright, sparse-feathered strands, softer start;
+        body: strands angled along the arch, densest;
+        tail: fine, flat strands tapering to a point.
+      Strands: flat tapered ribbons (2–3 radial segments), merged into ONE mesh per face,
+      with per-vertex `browT` (0 inner … 1 tail) and `side` attributes for motion (step 5).
+   b. Under the strands a very soft "fill" (same colour, low opacity, feathered edges) so
+      sparse areas read as brow, not gaps — as a us-113 SkinLayers kind if built, else a
+      soft-edged mesh with alpha (no hard outline).
+   c. Slits (1 or 2) stay as clean gaps; brows keep their family character.
+   d. Material: hair-like — matte, slight sheen along the strand direction (reuse the hair
+      shading idea: tangent-based highlight), colour = color.brows with per-strand
+      lightness jitter (±6 %) so light brows still read on light skin and dark brows aren't
+      flat black.
+
+4) GROOMING STYLES — `look.browStyle?` (optional, normalised)
+     groom: 'natural' (default = today's look) | 'brushed' (laminated, strands combed up) |
+            'feathered' | 'sleek' (gelled flat) | 'bushy' (fuller, a few strays) | 'defined'
+            (crisp shaped edges, makeup-style)
+     fill: 0 … 1 (pencil/powder fill behind the hairs)
+   "Match hair colour" button in the colour rail sets color.brows = color.hair.
+
+5) BROWS THAT MOVE — shader-driven, no rebuild
+   - Per-side uniforms browL / browR = { raise (−1…1), inner (inner-end raise/lower), squeeze
+     (inner ends pulled together for frowning) } applied in the vertex shader using browT
+     (raise affects the whole brow, inner mostly the head, squeeze the head toward the
+     centre), keeping strands on the face surface (re-project z with the same surfaceZ maths
+     or a small normal-aligned offset).
+   - Default driver (until us-181): expression table — surprised raise +1 both; angry inner
+     −1 + squeeze 0.6; sad/crying inner +0.8; happy/laughing raise +0.2; winking: raise +0.3
+     on the open-eye side, −0.2 on the winking side; sleeping −0.3; tongue +0.3. Expression
+     changes ease over 150 ms instead of rebuilding geometry.
+   - Small couplings: us-117 gaze pitch up → raise +0.15; us-114 exprWeights if present.
+   - Public setter `setBrowMotion(side, values)` for us-181 / us-182 / us-185 (they override
+     the table). New user-facing extra: "Sceptical" one-brow raise available as a brow pose
+     in the Mood list (adds an Expression only if the expression list is extensible without
+     breaking saved looks; otherwise expose it in the mood mixer later — note the choice).
+   - Captures / thumbnails: brow motion at the expression's static value (use the shared
+     at-rest switch from us-117 / us-108).
+
+6) STUDIO UI — Brows category (Face & body tab)
+   - Variant grid (unchanged ids) + groups "Shape" (height, gap, arch, arch position, angle,
+     tail, length), "Thickness" (thick, inner fullness), "Style" (groom chips + fill slider),
+     colour rail with "Match hair". Camera on the 'face' frame. Labels translated
+     (en, hi, kn, ta, te) via tools/i18n TSV + build.
+
+7) SELFIE — selfie/analyze.ts + generate.ts
+   From MediaPipe brow landmarks (already indexed: browLUp/browLDown/browRUp/browRDown + the
+   full brow contour points) estimate arch height, arch position, thickness, length, height
+   above the eye and gap → set the brow tune keys (clamped ±0.6) and pick the closest
+   family. Brow colour keeps today's logic. All on-device.
+
+8) HARNESS — e2e/avatar-harness/main.tsx
+   - Reuse &tune (us-112), &expr, &skin, &hc …; add &browstyle=<json> and &browmo=<json>
+     (direct brow motion values) if missing.
+   - Review sheets: (a) the 10 brow families × 2 colours (black, light blonde) on light and
+     deep skin; (b) each slider at −1/0/+1; (c) 6 grooming styles; (d) expressions incl.
+     a one-brow raise; (e) brow piercings (5 designs) following custom shapes.
+
+9) CACHES
+   - Brows are not a worker job: no SCULPT_VERSION bump (unless you move strand generation
+     into the worker — then bump by one from the CURRENT value).
+   - Bump the snv-thumbs-vN store by one from its CURRENT value (was v41 when written) —
+     brow rendering changes every face thumbnail. Never reuse a number.
+   - Re-render the 12 starter pictures; owner sign-off.
+
+-----------------------------------------------------------------------------------------
+ACCEPTANCE CRITERIA (attach sheets)
+-----------------------------------------------------------------------------------------
+ A1 No solid outline: at full-face zoom brows read as hair (soft head, defined body, fine
+    tail) for all 10 families, light and dark colours, light and deep skin.
+ A2 Every slider visible at ±1; guard rails prevent touching the lid or hairline; −1 gap
+    gives a natural unibrow.
+ A3 Grooming styles clearly different; fill slider works; "Match hair" works.
+ A4 Motion: expressions ease (no geometry rebuild — verify brow geometry object identity is
+    stable across expression changes); per-side values work; captures show the static pose.
+ A5 Brow piercings follow every custom shape (5 designs × 3 shapes).
+ A6 Selfie: brow shape suggestions are closer on 6 test photos (owner judgement), values
+    clamped.
+ A7 Performance: one brow mesh per face, ≤ 280 strands total; studio ≥ 55 fps on a
+    mid-range phone.
+ A8 Quality gates: npm run typecheck, npm test, npm run build green; text translated.
+
+-----------------------------------------------------------------------------------------
+TESTS TO ADD
+-----------------------------------------------------------------------------------------
+ - brows: browCurve with zero tune equals today's brow path (within 1e-6); guard rails for
+   random extreme tunes; strand count bounds; slits leave gaps.
+ - look/config: browStyle normalisation; brow tune keys clamp; old looks unchanged.
+ - motion: expression table covers all expressions; geometry not rebuilt on expression
+   change (memo key excludes expression).
+
+-----------------------------------------------------------------------------------------
+OUT OF SCOPE (other stories)
+-----------------------------------------------------------------------------------------
+ - Lids, lashes, under-eye shape (us-120); eye makeup and bindi (us-115); facial rig and
+   mood mixer UI (us-181/us-182); live mirroring (us-185); beards (us-131…135).
+
+-----------------------------------------------------------------------------------------
+RULES
+-----------------------------------------------------------------------------------------
  - Original only: no Snapchat/Bitmoji assets, names, layouts, logos or yellow; no brands.
- - ₹0: free / open-source only; everything procedural or made in-house; no paid assets.
- - Smooth on a mid-range Android phone: geometry built in the worker (sculpt3d/async.ts),
-   cached; keep per-avatar triangles within the agreed budget; reduce-motion and data saver
-   respected; ≤ 8 canvases per harness page.
- - Saved avatars must keep working: never shift variant ids; extend normalizeLook() for any
-   new field; old looks get sensible defaults.
- - Bump SCULPT_VERSION (sculpt3d/jobs.ts) when a builder output changes and snv-thumbs-vN
-   (editor/thumbs.tsx) when the rendered look changes; re-render starter pictures
-   (e2e/preset-images.e2e.cjs); re-run the duplicate checker (?dupes=<slot>) for new catalogues.
+ - ₹0: procedural only; no paid assets.
+ - Smooth on a mid-range Android phone; ≤ 8 canvases per harness page.
+ - Never shift brow ids; old looks must keep working (zero tune = same brow path).
  - Verify visually in the harness (npx vite --config vite.avatar-test.config.ts, port 5199)
-   with before/after screenshots; npm run typecheck, npm test, npm run build stay green.
- - New UI text → tools/i18n TSV line + rebuild (en/hi/kn/ta/te).
+   before claiming done; restart the harness if a change doesn't show.
+ - Commit as PrajwalS380 <181549311+PrajwalS380@users.noreply.github.com> on SUM-202601,
+   with the story id `sumanova-us-119` in the message, no model names; `[skip ci]` for
+   in-progress pushes, the final story commit must change a non-docs file (CLAUDE.md);
+   after pushing, share the Android SUMANOVA.apk and iPhone SUMANOVA-unsigned.ipa links
+   from the new build-N release.
