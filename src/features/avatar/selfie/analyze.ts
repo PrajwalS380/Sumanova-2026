@@ -34,6 +34,8 @@ export interface FaceTraits {
   /** 0–1 overall photo usefulness (lighting/size) */
   quality: number;
   /** face-slider values measured from the landmarks (sumanova-us-112), each within ±0.6 */
+  /** small dark spots clearly visible on the cheeks / nose (sumanova-us-113): freckles are OFFERED, never forced */
+  freckles: boolean;
   sliders: { faceWidth: number; faceLength: number; jawWidth: number; eyeHeight: number; noseHeight: number; mouthHeight: number; mouthWidth: number };
 }
 
@@ -125,6 +127,21 @@ export function analyzeFace(lm: Pt[], sample: Sampler, aspect = 1): FaceTraits {
   ]);
   const skinL = lightness(skin);
 
+  // Freckles: tiny samples across the cheeks and the nose bridge, each against its own surroundings —
+  // clearly darker small spots, many of them, = freckles (a mole or a shadow is one spot, not a scatter)
+  let spots = 0, tried = 0;
+  for (const side of [L.skinL, L.skinR]) {
+    for (let i = 0; i < 5; i++) {
+      for (let j = -2; j <= 2; j++) {
+        const p = along(lerp(P(side), P(L.noseTip), 0.12 + i * 0.15), j * 0.022);
+        const dot = lightness(S(p, r * 0.14)), around = lightness(S(p, r * 0.9));
+        tried++;
+        if (around - dot > 6) spots++;
+      }
+    }
+  }
+  const freckles = spots >= 7 && spots / tried < 0.7;
+
   // Background reference: well outside the face at eye height.
   const bg = median([S(out(cl, 0.9), r * 1.5), S(out(cr, 0.9), r * 1.5)]);
 
@@ -203,7 +220,7 @@ export function analyzeFace(lm: Pt[], sample: Sampler, aspect = 1): FaceTraits {
   // Quality: big enough and lit well enough.
   const quality = Math.max(0, Math.min(1, (faceW / aspect / 0.35) * 0.5 + (Math.min(skinL, 70) / 70) * 0.5));
 
-  return { skin, hair, eyes, lips, brows, hairLength, hairVolume, beard, faceShape, eyeShape, eyeSize, eyeGap, browThick, noseWidth, lips_, mouthWidth, quality, sliders };
+  return { skin, hair, eyes, lips, brows, hairLength, hairVolume, beard, faceShape, eyeShape, eyeSize, eyeGap, browThick, noseWidth, lips_, mouthWidth, quality, freckles, sliders };
 }
 
 /** Live framing check for the camera guide (fast — geometry + one brightness sample). */

@@ -3,7 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { AvatarStage, type Framing } from '@/features/avatar/AvatarStage';
 import { DEFAULT_LOOK, normalizeLook, type Look, type Slot } from '@/features/avatar/look/config';
 import { rng } from '@/features/avatar/look/rng';
-import { HAIR, SKIN, LIPS } from '@/features/avatar/look/palettes';
+import { HAIR, SKIN, LIPS, skinTone } from '@/features/avatar/look/palettes';
 import { PRESETS } from '@/features/avatar/look/presets';
 import { normalizeHairTune } from '@/features/avatar/look/hair';
 import type { AnchorK } from '@/features/avatar/look/hairAcc';
@@ -23,6 +23,11 @@ import { BODIES, HEADS, type HeadP } from '@/features/avatar/look/face';
  */
 const q = new URLSearchParams(location.search);
 if (q.get('presetImages')) void import('./dupes').then((m) => m.presetImages());
+// ?skinList=1 → window.__skins = the picker palettes (e2e/skin-accuracy.e2e.cjs reads them)
+if (q.get('skinList')) void import('@/features/avatar/look/palettes').then((m) => {
+  (window as unknown as { __skins: unknown }).__skins = { SKIN: m.SKIN, SKIN2: (m as { SKIN2?: unknown }).SKIN2 ?? null };
+  document.title = 'done';
+});
 if (q.get('thumbs')) void import('./dupes').then((m) => m.showThumbs(q.get('thumbs') as Slot, (q.get('frame') ?? 'upper') as never, q.get('ids')!.split(',').map(Number), q.get('color') ? '#' + q.get('color') : null));
 if (q.get('dupes')) void import('./dupes').then((m) => m.runDupes(q.get('dupes') as Slot, (q.get('frame') ?? 'upper') as never, q.get('color') ? '#' + q.get('color') : null));
 const frame = (q.get('frame') ?? 'full') as Framing;
@@ -55,6 +60,9 @@ if (q.get('presets')) {
     const tune = tunes ? tunes[looks.length % tunes.length] : q.get('htune');
     if (tune) l.hair = normalizeHairTune(JSON.parse(tune));
     if (q.get('skin')) l.skin = '#' + q.get('skin');
+    // &skins=<hex>|<hex>|… : one skin per figure (skin-accuracy sheets, sumanova-us-113)
+    const skins = q.get('skins')?.split('|');
+    if (skins) l.skin = '#' + skins[looks.length % skins.length];
     // face structure review: harness-only variants appended after the catalogue (ids ≥ 100)
     const hps = q.get('hps')?.split('|');
     const hp = hps ? hps[looks.length % hps.length] : q.get('hp');
@@ -83,6 +91,16 @@ if (q.get('presets')) {
       l.pick.hairAcc1 = a1 ?? null;
       l.pick.hairAcc2 = a2 ?? null;
     }
+    // skin (sumanova-us-113): &skinsel={"depth":12,"under":"olive"} (or &skinsels=a|b), &marks=<json array> (or &markss=a|b)
+    const ssels = q.get('skinsels')?.split('|');
+    const ssel = ssels ? ssels[looks.length % ssels.length] : q.get('skinsel');
+    if (ssel) {
+      const n = normalizeLook({ ...l, skinSel: JSON.parse(ssel) });
+      if (n.skinSel) { l.skinSel = n.skinSel; l.skin = skinTone(n.skinSel.depth, n.skinSel.under, n.skinSel.fine); }
+    }
+    const mks = q.get('markss')?.split('|');
+    const mk = mks ? mks[looks.length % mks.length] : q.get('marks');
+    if (mk) l.skinMarks = normalizeLook({ ...l, skinMarks: JSON.parse(mk) }).skinMarks;
     // face sliders (sumanova-us-112): &tune={"faceWidth":1} or &tunes=<json>|<json>|… per figure
     const ftunes = q.get('tunes')?.split('|');
     const ftune = ftunes ? ftunes[looks.length % ftunes.length] : q.get('tune');
@@ -169,4 +187,4 @@ function App() {
     </div>
   );
 }
-if (!q.get('dupes') && !q.get('thumbs') && !q.get('presetImages')) createRoot(document.getElementById('root')!).render(<App />);
+if (!q.get('dupes') && !q.get('thumbs') && !q.get('presetImages') && !q.get('skinList')) createRoot(document.getElementById('root')!).render(<App />);

@@ -6,6 +6,7 @@ import { TOPS, OUTERWEAR, BOTTOMS, DRESSES, SHOES, SOCKS, BAGS, HATS, GLASSES } 
 import { EAR_PIERCINGS, NOSE_PIERCINGS, BROW_PIERCINGS, LIP_PIERCINGS, TONGUE_PIERCINGS, HEARING, HEAD_EXTRAS } from './extras';
 import type { Variant } from './face';
 import { isHidden } from './hidden';
+import { normalizeMarks, normalizeSkinSel, type SkinMark, type SkinSel } from './skin';
 import { HAIR_ACCESSORIES, ANCHOR_KINDS, hairAnchors, accAnchor, type AnchorK } from './hairAcc';
 
 export type Expression = 'neutral' | 'happy' | 'sad' | 'angry' | 'surprised' | 'laughing' | 'crying' | 'winking' | 'blushing' | 'sleeping' | 'tongue';
@@ -54,6 +55,10 @@ export interface Look {
   hair?: HairTune;
   /** where each hair accessory sits, when its kind allows more than one place (sumanova-us-110) */
   accAt?: { hairAcc1?: AnchorK; hairAcc2?: AnchorK };
+  /** the skin picker's depth / undertone / fine nudge (sumanova-us-113); `skin` stays the colour used */
+  skinSel?: SkinSel;
+  /** skin details: freckles, moles, beauty spots, birthmarks, vitiligo, scars, flush (opt-in, ≤ 24) */
+  skinMarks?: SkinMark[];
   expression: Expression;
   pose: Pose;
 }
@@ -107,6 +112,8 @@ export function normalizeLook(raw: unknown): Look {
     tune: Object.fromEntries(TUNE_KEYS.map((k) => [k, num(t[k])])) as Tune,
     hair: normalizeHairTune(r.hair),
     ...accAtOf(r.accAt),
+    ...(normalizeSkinSel(r.skinSel) ? { skinSel: normalizeSkinSel(r.skinSel) } : {}),
+    ...(normalizeMarks(r.skinMarks) ? { skinMarks: normalizeMarks(r.skinMarks) } : {}),
     expression: EXPRESSIONS.includes(r.expression as Expression) ? (r.expression as Expression) : 'happy',
     pose: POSES.includes(r.pose as Pose) ? (r.pose as Pose) : 'standing',
   };

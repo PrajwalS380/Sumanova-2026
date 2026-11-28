@@ -7,15 +7,18 @@ import { B, HEAD_SCALE, HEAD_Y, REST_ARM } from '../sculpt3d/anatomy';
 import { applyGesture, createRig, jointsFor, type Gesture } from '../sculpt3d/rig';
 import { useSculpt } from '../sculpt3d/async';
 import { SkinMat, nailTone } from './Face';
+import { emptyLayers, packLayers } from './skinLayers';
 
 const I4 = new THREE.Matrix4();
 /** Leg length factor (hip to ankle), a slimmer, taller stylised-adult silhouette. */
 export const LEG_STRETCH = 1.07;
 
 /** A mesh skinned to the figure's skeleton (bound once, in the rest pose). */
-export function Skinned({ geometry, skeleton, children, shadow = true }: { geometry: THREE.BufferGeometry; skeleton: THREE.Skeleton; children: ReactNode; shadow?: boolean }) {
+const SKIN_BODY = { skin: 'body' }, SKIN_HANDS = { skin: 'hands' };
+export function Skinned({ geometry, skeleton, children, shadow = true, userData }: { geometry: THREE.BufferGeometry; skeleton: THREE.Skeleton; children: ReactNode; shadow?: boolean; /** e.g. { skin: 'body' } — tap-to-place targets (sumanova-us-113) */ userData?: Record<string, unknown> }) {
   return (
     <skinnedMesh
+      userData={userData ?? {}}
       geometry={geometry}
       frustumCulled={false}
       castShadow={shadow}
@@ -137,27 +140,31 @@ export function SculptBody({ look, body, pose, animate, head, clothes, skirt = 0
   });
 
   const hb = J.pos[B.head];
+  // skin details on the body / hands (sumanova-us-113); the plain material when there are none
+  const bodyU = useMemo(() => emptyLayers(), []), handU = useMemo(() => emptyLayers(), []);
+  const bodyMarks = packLayers(bodyU, look.skinMarks, 'body', null, null) > 0;
+  const handMarks = packLayers(handU, look.skinMarks, 'hands', null, null) > 0;
   return (
     <group>
       <primitive object={rig.group} />
       {skinGeo && (
-        <Skinned geometry={skinGeo} skeleton={rig.skeleton}>
-          <SkinMat color={look.skin} />
+        <Skinned geometry={skinGeo} skeleton={rig.skeleton} userData={SKIN_BODY}>
+          <SkinMat color={look.skin} layers={bodyMarks ? bodyU : null} />
         </Skinned>
       )}
       {handGeo && (
-        <Skinned geometry={handGeo} skeleton={rig.skeleton}>
-          <SkinMat color={look.skin} />
+        <Skinned geometry={handGeo} skeleton={rig.skeleton} userData={SKIN_HANDS}>
+          <SkinMat color={look.skin} layers={handMarks ? handU : null} />
         </Skinned>
       )}
       {nailGeo && (
         <Skinned geometry={nailGeo} skeleton={rig.skeleton}>
-          <SkinMat color={nailTone(look.skin)} nail />
+          <SkinMat color={nailTone(look.skin, look.skinSel?.under)} nail />
         </Skinned>
       )}
       {feet && footGeo && (
-        <Skinned geometry={footGeo} skeleton={rig.skeleton}>
-          <SkinMat color={look.skin} />
+        <Skinned geometry={footGeo} skeleton={rig.skeleton} userData={SKIN_BODY}>
+          <SkinMat color={look.skin} layers={bodyMarks ? bodyU : null} />
         </Skinned>
       )}
       {clothes?.(rig.skeleton, bones)}

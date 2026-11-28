@@ -6,6 +6,7 @@ import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { ContactShadows, OrbitControls } from '@react-three/drei';
 import type { Look, Pose } from './look/config';
 import { Figure } from './render/Figure';
+import { pickSurfacePoint, type SkinPick } from './render/skinLayers';
 
 export interface AvatarStageHandle {
   /** Renders the current frame to a PNG. 'bust' frames the head for profile photos. */
@@ -38,6 +39,32 @@ function StudioEnvironment() {
       pmrem.dispose();
     };
   }, [gl, scene]);
+  return null;
+}
+
+/** A tap (not a drag) on the skin → its pose-independent point (orbit drags are ignored). */
+function SkinTap({ onPick }: { onPick: (p: SkinPick) => void }) {
+  const { gl, camera, scene } = useThree();
+  const cb = useRef(onPick);
+  cb.current = onPick;
+  useEffect(() => {
+    const el = gl.domElement;
+    let down: { x: number; y: number; t: number } | null = null;
+    const ray = new THREE.Raycaster();
+    const onDown = (e: PointerEvent) => { down = { x: e.clientX, y: e.clientY, t: performance.now() }; };
+    const onUp = (e: PointerEvent) => {
+      if (!down || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 8 || performance.now() - down.t > 500) return;
+      const r = el.getBoundingClientRect();
+      ray.setFromCamera(new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1), camera);
+      // the first surface hit decides: a tap on hair or clothes over the skin places nothing
+      const hit = ray.intersectObjects(scene.children, true).find((h) => (h.object as THREE.Mesh).isMesh && h.object.visible);
+      const p = hit ? pickSurfacePoint(hit) : null;
+      if (p) cb.current(p);
+    };
+    el.addEventListener('pointerdown', onDown);
+    el.addEventListener('pointerup', onUp);
+    return () => { el.removeEventListener('pointerdown', onDown); el.removeEventListener('pointerup', onUp); };
+  }, [gl, camera, scene]);
   return null;
 }
 
@@ -93,7 +120,7 @@ function Capturer({ apiRef }: { apiRef: React.MutableRefObject<AvatarStageHandle
   return null;
 }
 
-export const AvatarStage = forwardRef<AvatarStageHandle, { configs: Look[]; poses?: (Pose | undefined)[]; interactive?: boolean; className?: string; framing?: Framing; /** turn the figure (radians) — inspection views */ turn?: number; /** explicit camera — inspection close-ups */ cam?: { pos: [number, number, number]; target: [number, number, number] }; /** anatomy review: no clothes */ bare?: boolean }>(function AvatarStage({ configs, poses = [], interactive = true, className, framing = 'full', turn = 0, cam, bare = false }, ref) {
+export const AvatarStage = forwardRef<AvatarStageHandle, { configs: Look[]; poses?: (Pose | undefined)[]; interactive?: boolean; className?: string; framing?: Framing; /** turn the figure (radians) — inspection views */ turn?: number; /** explicit camera — inspection close-ups */ cam?: { pos: [number, number, number]; target: [number, number, number] }; /** anatomy review: no clothes */ bare?: boolean; /** tap-to-place on the skin (sumanova-us-113) */ onSkinPick?: (p: SkinPick) => void }>(function AvatarStage({ configs, poses = [], interactive = true, className, framing = 'full', turn = 0, cam, bare = false, onSkinPick }, ref) {
   const apiRef = useRef<AvatarStageHandle['capture'] | null>(null);
   const controls = useRef<Controls | null>(null);
   useImperativeHandle(ref, () => ({ capture: (f) => apiRef.current!(f) }), []);
@@ -126,6 +153,7 @@ export const AvatarStage = forwardRef<AvatarStageHandle, { configs: Look[]; pose
       {!duo && !cam && <CameraRig framing={framing} controls={controls} />}
       <StudioEnvironment />
       <Capturer apiRef={apiRef} />
+      {onSkinPick && <SkinTap onPick={onSkinPick} />}
     </Canvas>
   );
 });

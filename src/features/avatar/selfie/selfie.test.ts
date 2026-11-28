@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { analyzeFace, colorDist, frameHint, nearest, type Pt, type RGB } from './analyze';
+import { analyzeFace, colorDist, frameHint, type Pt, type RGB } from './analyze';
 import { looksFromTraits, skinForAvatar } from './generate';
 import { normalizeLook } from '../look/config';
-import { SKIN } from '../look/palettes';
+import { fitSkinSel, skinTone } from '../look/palettes';
 
 /** A synthetic, front-facing face: 478 landmarks placed like a real face mesh's key points. */
 function face(opts: { w?: number; h?: number; jaw?: number } = {}): Pt[] {
@@ -60,11 +60,16 @@ describe('selfie → avatar', () => {
   });
   it('builds six valid, editable avatars that share the detected skin', () => {
     const f = face();
-    const looks = looksFromTraits(analyzeFace(f, painter(f, { hair: 'short' })));
+    const traits = analyzeFace(f, painter(f, { hair: 'short' }));
+    const looks = looksFromTraits(traits);
     expect(looks).toHaveLength(6);
-    const skin = SKIN[nearest(skinForAvatar(SKIN_C), SKIN, 0.9)];
+    // sumanova-us-113: the skin maps straight to depth + undertone (+ fine), no fixed darkening
+    const hex = '#' + skinForAvatar(traits.skin).map((v) => Math.round(v).toString(16).padStart(2, '0')).join('');
+    const sel = fitSkinSel(hex);
+    expect(traits.freckles).toBe(false); // clear skin: freckles are not offered
     for (const { look } of looks) {
-      expect(look.skin).toBe(skin);
+      expect(look.skin).toBe(skinTone(sel.depth, sel.under, sel.fine));
+      expect(look.skinSel).toEqual(sel);
       expect(normalizeLook(JSON.parse(JSON.stringify(look)))).toEqual(look); // survives a save round-trip
     }
     expect(new Set(looks.map((l) => l.look.pick.hair)).size).toBeGreaterThan(3); // real variety

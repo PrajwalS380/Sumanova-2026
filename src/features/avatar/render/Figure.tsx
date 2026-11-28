@@ -53,6 +53,8 @@ export const Figure = memo(function Figure({ look, animate = true, poseOverride,
         beard={variant(look, 'beard')?.p ?? null}
         colors={{ eyes: look.color.eyes ?? '#4e2f1f', brows: look.color.brows ?? '#2f1d14', beard: look.color.beard ?? look.color.hair ?? '#2f1d14', lips: look.color.lips ?? null, shadow: look.color.shadow ?? null, blush: look.color.blush ?? null, liner: look.color.liner ?? null }}
         tune={look.tune}
+        marks={look.skinMarks}
+        under={look.skinSel?.under}
         expression={look.expression}
         animate={animate}
         faceless={faceless}

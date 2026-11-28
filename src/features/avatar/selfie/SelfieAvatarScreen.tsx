@@ -71,6 +71,9 @@ export default function SelfieAvatarScreen() {
   const [live, setLive] = useState<FaceTraits | null>(null);
   const [looks, setLooks] = useState<{ name: string; look: Look }[]>([]);
   const [pick, setPick] = useState(0);
+  // freckles seen in the selfie are offered, not forced (sumanova-us-113)
+  const [freckles, setFreckles] = useState(false);
+  const shown = freckles ? looks.map((l) => ({ ...l, look: { ...l.look, skinMarks: [...(l.look.skinMarks ?? []), { k: 'freckles' as const, space: 'head' as const, area: 'noseCheeks', size: 0.5, amount: 0.55 }] } })) : looks;
 
   const stop = useCallback(() => {
     stream.current?.getTracks().forEach((t) => t.stop());
@@ -168,7 +171,7 @@ export default function SelfieAvatarScreen() {
   }
 
   function useLook() {
-    const chosen = looks[pick];
+    const chosen = shown[pick];
     if (!chosen) return;
     try {
       sessionStorage.setItem(SELFIE_LOOK_KEY, JSON.stringify(chosen.look));
@@ -191,9 +194,14 @@ export default function SelfieAvatarScreen() {
           <h1 className="font-display text-[32px] leading-none">These look like you</h1>
           <p className="mt-2 text-sm font-semibold text-ink-mute">Made from your selfie on this phone — pick one, then fine-tune anything.</p>
           {live && <Readout t={live} />}
+          {live?.freckles && (
+            <button onClick={() => { haptic(8); setFreckles((v) => !v); }} aria-pressed={freckles} className={cn('mt-3 rounded-xl px-3 py-1.5 text-xs font-bold', freckles ? 'bg-ink text-white' : 'bg-white text-ink-soft')}>
+              {freckles ? 'Freckles added' : 'Add my freckles'}
+            </button>
+          )}
         </div>
         <div className="grid grid-cols-2 gap-2.5 px-5 pb-36 pt-4" role="radiogroup" aria-label="Avatars made from your selfie">
-          {looks.map((l, i) => (
+          {shown.map((l, i) => (
             <LookCard key={i} index={i} look={l.look} name={l.name} on={pick === i} onPick={() => { haptic(8); setPick(i); }} />
           ))}
         </div>

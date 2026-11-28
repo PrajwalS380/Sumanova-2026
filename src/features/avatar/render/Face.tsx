@@ -6,26 +6,73 @@ import { mix, shellGeometry, smooth, softDot, surfaceShape, surfaceTube, surface
 import type { BeardP, BrowP, EarP, EyeP, LashP, MouthP, NoseP } from '../look/face';
 import type { Expression, Tune } from '../look/config';
 import { faceLayout, noseLayoutOf, type FaceLayout } from './faceLayout';
+import { emptyLayers, packLayers, SKIN_LAYERS_FRAG, type SkinLayerUniforms } from './skinLayers';
+import type { SkinMark } from '../look/skin';
+import type { Undertone } from '../look/palettes';
 import type { HearingP, PiercingP } from '../look/extras';
 import { taperTube, arc } from '../look/tube';
 import { Jewelry } from './Jewelry';
 
-export function SkinMat({ color, nail = false }: { color: string; /** glossier, for fingernails */ nail?: boolean }) {
+export function SkinMat({ color, nail = false, layers = null }: { color: string; /** glossier, for fingernails */ nail?: boolean; /** skin marks (sumanova-us-113); null = the plain material */ layers?: SkinLayerUniforms | null }) {
   if (nail) return <meshPhysicalMaterial color={color} roughness={0.28} clearcoat={0.6} clearcoatRoughness={0.3} />;
-  // soft subsurface feel: a warm sheen at grazing angles, a touch of clearcoat for a healthy skin glow.
-  // Deeper tones get a richer, warmer sheen and a stronger soft highlight so they never look flat.
+  // soft subsurface feel: a gentle sheen of the skin's own colour lifted toward white (no orange cast),
+  // a touch of clearcoat for a healthy glow — deeper tones keep a richer glow so they never look ashy.
+  // The base colour is calibrated so the lit cheek matches the swatch the user picked (sumanova-us-113).
   const d = skinDepth(color);
-  return (
-    <meshPhysicalMaterial
-      color={color}
-      roughness={0.52 - d * 0.1}
-      sheen={0.42 + d * 0.58}
-      sheenRoughness={0.5 - d * 0.1}
-      sheenColor={mix(color, d > 0.5 ? '#e0926a' : '#ffb8a0', 0.55)}
-      clearcoat={0.08 + d * 0.16}
-      clearcoatRoughness={0.6 - d * 0.15}
-    />
-  );
+  const props = {
+    color: calibrateSkin(color),
+    roughness: 0.52 - d * 0.1,
+    sheen: 0.35 + d * 0.2,
+    sheenRoughness: 0.5 - d * 0.1,
+    sheenColor: mix(color, '#ffffff', 0.3),
+    clearcoat: 0.08 + d * 0.16,
+    clearcoatRoughness: 0.6 - d * 0.15,
+  };
+  if (layers) return <LayeredSkin props={props} layers={layers} />;
+  return <meshPhysicalMaterial {...props} />;
+}
+
+/** the skin material with the shared skin-layer shader (marks from the rest position) */
+function LayeredSkin({ props, layers }: { props: { color: string; roughness: number; sheen: number; sheenRoughness: number; sheenColor: string; clearcoat: number; clearcoatRoughness: number }; layers: SkinLayerUniforms }) {
+  const mat = useMemo(() => {
+    const m = new THREE.MeshPhysicalMaterial();
+    m.onBeforeCompile = (sh) => {
+      Object.assign(sh.uniforms, layers);
+      sh.vertexShader = sh.vertexShader
+        .replace('#include <common>', '#include <common>\nvarying vec3 vRest;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvRest = position;');
+      sh.fragmentShader = sh.fragmentShader
+        .replace('#include <common>', '#include <common>\n' + SKIN_LAYERS_FRAG)
+        .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb = skinLayers(diffuseColor.rgb, vRest);');
+    };
+    m.customProgramCacheKey = () => 'skinLayers';
+    return m;
+  }, [layers]);
+  useEffect(() => {
+    mat.color.set(props.color);
+    mat.sheenColor.set(props.sheenColor);
+    Object.assign(mat, { roughness: props.roughness, sheen: props.sheen, sheenRoughness: props.sheenRoughness, clearcoat: props.clearcoat, clearcoatRoughness: props.clearcoatRoughness });
+  }, [mat, props.color, props.roughness, props.sheen, props.sheenRoughness, props.sheenColor, props.clearcoat, props.clearcoatRoughness]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => () => mat.dispose(), [mat]);
+  return <primitive object={mat} attach="material" />;
+}
+/**
+ * Skin calibration (sumanova-us-113): measured with e2e/skin-accuracy.e2e.cjs under the studio light —
+ * per sRGB channel, base colour x (left) renders as cheek y (right) on the lit cheek. Inverting the
+ * table gives the base colour whose cheek matches the picked swatch. One constant table, computed
+ * once; us-186 (lighting / tone mapping) must re-measure it.
+ */
+export const SKIN_CAL: [number, number][][] = [[[73, 93], [85, 106], [96, 121], [108, 133], [124, 156], [138, 169], [148, 177], [168.0, 199.0], [190.0, 215.0], [200.5, 220.5], [209.0, 222.0], [217, 223], [223.7, 226.0], [233, 228]], [[49, 62], [51, 64], [62, 75], [67, 82], [73, 90], [82.5, 104.5], [95.0, 120.0], [111, 131], [112, 143], [127, 151], [133, 164], [144, 172], [153, 179], [161, 188], [173, 193], [179, 198], [194.5, 205.0]], [[33.0, 48.5], [42.5, 55.0], [46.0, 62.5], [54.0, 73.0], [61.5, 84.5], [76, 99], [82, 107], [100, 129], [106, 132], [124, 155], [131, 157], [147, 175], [155, 177], [171, 188], [180, 197]]];
+function invert(tab: [number, number][], y: number) {
+  let i = 1;
+  while (i < tab.length - 1 && tab[i][1] < y) i++;
+  const [x0, y0] = tab[i - 1], [x1, y1] = tab[i];
+  return x0 + ((y - y0) * (x1 - x0)) / (y1 - y0 || 1);
+}
+export function calibrateSkin(hex: string): string {
+  const n = parseInt(hex.slice(1), 16);
+  const v = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((c, i) => Math.round(Math.min(255, Math.max(0, invert(SKIN_CAL[i], c)))));
+  return '#' + v.map((c) => c.toString(16).padStart(2, '0')).join('');
 }
 /** 0 for the lightest skin … 1 for the deepest */
 export function skinDepth(skin: string) {
@@ -34,12 +81,14 @@ export function skinDepth(skin: string) {
   return Math.min(1, Math.max(0, (0.6 - lum) / 0.55));
 }
 /** Natural lip tone for a skin: rosy on light skin, deeper berry-brown on deep skin. */
-export const lipTone = (skin: string) => {
+export const lipTone = (skin: string, under?: Undertone) => {
   const d = skinDepth(skin);
-  return mix(mix(skin, '#b04a56', 0.62), mix(skin, '#4f1f28', 0.5), d);
+  const base = mix(mix(skin, '#b04a56', 0.62), mix(skin, '#4f1f28', 0.5), d);
+  // with the undertone picker (sumanova-us-113): cool skins get rosier lips, olive skins more muted ones
+  return under === 'cool' ? mix(base, '#c2456a', 0.18) : under === 'olive' ? mix(base, '#8a5a50', 0.22) : under === 'warm' ? mix(base, '#c0604e', 0.1) : base;
 };
 /** Fingernail tone: the skin lifted toward a pale pink. */
-export const nailTone = (skin: string) => mix(skin, '#f3cfc6', 0.35);
+export const nailTone = (skin: string, under?: Undertone) => mix(skin, under === 'olive' ? '#e8d2c2' : under === 'cool' ? '#f6c8cc' : '#f3cfc6', 0.35);
 function Flat({ color, rough = 0.6, layer = 0 }: { color: string; rough?: number; /** >0 wins depth ties against thin layers below it (no z-fighting) */ layer?: number }) {
   return <meshStandardMaterial color={color} roughness={rough} polygonOffset={layer > 0} polygonOffsetFactor={-3 * layer} polygonOffsetUnits={-60 * layer} />;
 }
@@ -55,6 +104,10 @@ export interface FaceProps {
   ears: EarP;
   beard: BeardP | null;
   colors: { eyes: string; brows: string; beard: string; lips: string | null; shadow: string | null; blush: string | null; liner: string | null };
+  /** skin undertone from the picker (sumanova-us-113): derived lip / nail tones follow it */
+  under?: Undertone;
+  /** skin details (sumanova-us-113) */
+  marks?: SkinMark[];
   /** face sliders (sumanova-us-112; placement keys are read here, shape keys are already in h) */
   tune: Partial<Tune>;
   expression: Expression;
@@ -70,12 +123,14 @@ export function Face(f: FaceProps) {
   const sculpted = useSculpt({ k: 'head', h: f.h, nose: f.faceless ? null : f.nose, ears: f.ears, nl: noseLayoutOf(lay) })?.[0]?.geo ?? null;
   const headGeo = useMemo(() => (sculpted ? null : shellGeometry(f.h, () => 1)), [f.h, sculpted]);
   const { mouthY } = lay;
-  const lipColor = f.colors.lips ?? lipTone(skin);
+  const layerU = useMemo(() => emptyLayers(), []);
+  const hasMarks = packLayers(layerU, f.marks, 'head', h, lay) > 0;
+  const lipColor = f.colors.lips ?? lipTone(skin, f.under);
   return (
     <group>
       {/* sculpted skull + nose + ears in one surface (the separate pieces are only a fallback while it's built) */}
-      <mesh geometry={sculpted ?? headGeo!} castShadow receiveShadow>
-        <SkinMat color={skin} />
+      <mesh geometry={sculpted ?? headGeo!} castShadow receiveShadow userData={SKIN_HEAD}>
+        <SkinMat color={skin} layers={hasMarks ? layerU : null} />
       </mesh>
       <Ears h={h} p={f.ears} skin={skin} left={f.piercings.earL} right={f.piercings.earR} hearing={f.hearing} sculpted={!!sculpted} />
       {!f.faceless && <Features f={f} lay={lay} lipColor={lipColor} sculpted={!!sculpted} />}
@@ -83,6 +138,8 @@ export function Face(f: FaceProps) {
     </group>
   );
 }
+
+const SKIN_HEAD = { skin: 'head' };
 
 /** Eyes, brows, nose, cheeks, mouth (skipped on the featureless preview mannequin). */
 function Features({ f, lay, lipColor, sculpted }: { f: FaceProps; lay: FaceLayout; lipColor: string; sculpted: boolean }) {

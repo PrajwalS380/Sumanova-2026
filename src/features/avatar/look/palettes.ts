@@ -67,3 +67,86 @@ function hsl(h: number, s: number, l: number) {
   const hex = (x: number) => Math.round(x * 255).toString(16).padStart(2, '0');
   return `#${hex(f(0))}${hex(f(8))}${hex(f(4))}`;
 }
+
+// ---------------------------------------------------------------------------- skin v2 (sumanova-us-113)
+
+export type Undertone = 'cool' | 'neutral' | 'warm' | 'olive';
+export const UNDERTONES: Undertone[] = ['cool', 'neutral', 'warm', 'olive'];
+export const SKIN_DEPTHS = 24;
+
+/** CIE L*a*b* (D65) → #rrggbb, clamped into sRGB */
+export function labToHex(L: number, a: number, b: number): string {
+  const fy = (L + 16) / 116, fx = fy + a / 500, fz = fy - b / 200;
+  const inv = (t: number) => (t ** 3 > 216 / 24389 ? t ** 3 : (116 * t - 16) / (24389 / 27));
+  const X = 0.95047 * inv(fx), Y = inv(fy), Z = 1.08883 * inv(fz);
+  const lin = [3.2406 * X - 1.5372 * Y - 0.4986 * Z, -0.9689 * X + 1.8758 * Y + 0.0415 * Z, 0.0557 * X - 0.204 * Y + 1.057 * Z];
+  const g = (c: number) => Math.round(255 * Math.min(1, Math.max(0, c <= 0.0031308 ? 12.92 * c : 1.055 * c ** (1 / 2.4) - 0.055)));
+  return '#' + lin.map((c) => g(c).toString(16).padStart(2, '0')).join('');
+}
+/** #rrggbb → CIE L*a*b* (D65) */
+export function hexToLab(hex: string): [number, number, number] {
+  const n = parseInt(hex.slice(1), 16);
+  const lin = (c: number) => { c /= 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; };
+  const r = lin((n >> 16) & 255), g = lin((n >> 8) & 255), b = lin(n & 255);
+  const X = (0.4124 * r + 0.3576 * g + 0.1805 * b) / 0.95047, Y = 0.2126 * r + 0.7152 * g + 0.0722 * b, Z = (0.0193 * r + 0.1192 * g + 0.9505 * b) / 1.08883;
+  const f = (t: number) => (t > 216 / 24389 ? Math.cbrt(t) : (24389 / 27 * t + 16) / 116);
+  return [116 * f(Y) - 16, 500 * (f(X) - f(Y)), 200 * (f(Y) - f(Z))];
+}
+
+/** depth 0 (very fair) … 23 (very deep): evenly spaced in L* */
+export const skinL = (depth: number) => 88 - (depth / (SKIN_DEPTHS - 1)) * 66;
+
+/**
+ * One tone of the depth × undertone model, in CIE LCh. Hue: cool = pink / rosy (lower hue), warm =
+ * golden / peach (higher hue), olive = toward yellow-green with less chroma. Chroma peaks at the
+ * mid depths (fair and very deep skins are less saturated). `fine` nudges hue (±6°) and L* (±4).
+ */
+export function skinTone(depth: number, under: Undertone, fine?: { h: number; l: number }): string {
+  const t = depth / (SKIN_DEPTHS - 1);
+  const L = skinL(depth) + (fine?.l ?? 0) * 4;
+  const hue = { cool: 40, neutral: 51, warm: 62, olive: 72 }[under] + (fine?.h ?? 0) * 6 - t * 4;
+  const peak = 1 - ((t - 0.55) / 0.6) ** 2;
+  const C = ({ cool: 19, neutral: 21, warm: 25, olive: 19 }[under]) * (0.62 + 0.38 * Math.max(0, peak));
+  return labToHex(L, C * Math.cos((hue * Math.PI) / 180), C * Math.sin((hue * Math.PI) / 180));
+}
+
+/** 24 depths × 4 undertones = 96 tones (index = depth × 4 + undertone) */
+export const SKIN2: { hex: string; depth: number; under: Undertone }[] = Array.from({ length: SKIN_DEPTHS }, (_, d) =>
+  UNDERTONES.map((u) => ({ hex: skinTone(d, u), depth: d, under: u })),
+).flat();
+
+/** the nearest depth / undertone for any skin hex (old looks: the picker highlights this) */
+export function nearestSkinSel(hex: string): { depth: number; under: Undertone } {
+  const [L, a, b] = hexToLab(hex);
+  let best = SKIN2[0], bd = Infinity;
+  for (const s of SKIN2) {
+    const [L2, a2, b2] = hexToLab(s.hex);
+    const dd = (L - L2) ** 2 + 2 * ((a - a2) ** 2 + (b - b2) ** 2);
+    if (dd < bd) { bd = dd; best = s; }
+  }
+  return { depth: best.depth, under: best.under };
+}
+
+/** undertone of a skin hex from its hue angle and chroma (selfie, derived tones) */
+export function undertoneOf(hex: string): Undertone {
+  const [, a, b] = hexToLab(hex);
+  const h = (Math.atan2(b, a) * 180) / Math.PI, C = Math.hypot(a, b);
+  // the palette hues (cool 40°, neutral 51°, warm 62°, olive 72°, minus up to 4° with depth), split halfway
+  if (h >= 66 && C < 26) return 'olive';
+  if (h < 44) return 'cool';
+  if (h > 55) return 'warm';
+  return 'neutral';
+}
+
+/** the depth / undertone / fine nudge that best reproduces a measured skin colour (selfie) */
+export function fitSkinSel(hex: string): { depth: number; under: Undertone; fine?: { h: number; l: number } } {
+  const target = hexToLab(hex);
+  const dist = (h: string) => { const [L, a, b] = hexToLab(h); return (L - target[0]) ** 2 + (a - target[1]) ** 2 + (b - target[2]) ** 2; };
+  const base = nearestSkinSel(hex);
+  let best = { h: 0, l: 0 }, bd = dist(skinTone(base.depth, base.under));
+  for (let h = -1; h <= 1.001; h += 0.25) for (let l = -1; l <= 1.001; l += 0.25) {
+    const d = dist(skinTone(base.depth, base.under, { h, l }));
+    if (d < bd) { bd = d; best = { h: Math.round(h * 100) / 100, l: Math.round(l * 100) / 100 }; }
+  }
+  return best.h || best.l ? { ...base, fine: best } : base;
+}

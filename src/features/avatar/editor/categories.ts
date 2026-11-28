@@ -2,7 +2,7 @@ import type { LucideIcon } from 'lucide-react';
 import { Baby, Brush, CircleDot, Crown, Ear, Eye, Footprints, Glasses, Gem, HardHat, Laugh, PersonStanding, Palette, Scissors, Shirt, ShoppingBag, Smile, Sparkles, Flower2, Wind, Drama, Hand, Ruler, Droplet, Ribbon, Snowflake } from 'lucide-react';
 import type { ColorKey, Slot, TuneKey } from '../look/config';
 import type { ThumbFrame } from './thumbs';
-import { SKIN, HAIR, EYES, BROWS, LIPS, SHADOW, BLUSH, CLOTH } from '../look/palettes';
+import { HAIR, EYES, BROWS, LIPS, SHADOW, BLUSH, CLOTH } from '../look/palettes';
 
 export type Mode = 'style' | 'face' | 'saved';
 
@@ -23,7 +23,7 @@ export interface Category {
   sliders?: { key: TuneKey; label: string; group?: 'Shape' | 'Structure' | 'Placement' | 'Asymmetry' }[];
   thumb: ThumbFrame;
   stage: 'full' | 'head' | 'upper' | 'feet';
-  special?: 'expression' | 'pose';
+  special?: 'expression' | 'pose' | 'skin' | 'skinDetails';
 }
 
 export const CATEGORIES: Category[] = [
@@ -43,7 +43,8 @@ export const CATEGORIES: Category[] = [
 
   // ---------------- Face & body
   { id: 'hair', mode: 'face', label: 'Hair', icon: Scissors, slot: 'hair', color: { key: 'hair', palette: HAIR }, color2: { key: 'hairTip', palette: HAIR, allowNone: true, label: 'Tips' }, thumb: 'head', stage: 'head' },
-  { id: 'skin', mode: 'face', label: 'Skin', icon: Hand, swatches: { key: 'skin', palette: SKIN }, thumb: 'head', stage: 'head' },
+  { id: 'skin', mode: 'face', label: 'Skin', icon: Hand, special: 'skin', thumb: 'head', stage: 'head' },
+  { id: 'skinDetails', mode: 'face', label: 'Skin details', icon: Sparkles, special: 'skinDetails', thumb: 'head', stage: 'head' },
   // hair accessories (sumanova-us-110): two at once
   { id: 'hairAcc1', mode: 'face', label: 'Hair accessories', icon: Flower2, slot: 'hairAcc1', color: { key: 'hairAcc1', palette: CLOTH, allowNone: true }, thumb: 'head', stage: 'head' },
   { id: 'hairAcc2', mode: 'face', label: 'Second accessory', icon: Flower2, slot: 'hairAcc2', color: { key: 'hairAcc2', palette: CLOTH, allowNone: true }, thumb: 'head', stage: 'head' },

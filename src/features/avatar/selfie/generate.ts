@@ -1,11 +1,15 @@
 import { hairId } from '../look/hair';
 import { normalizeLook, SLOTS, zeroTune, type ColorKey, type Look, type Slot } from '../look/config';
-import { BROWS as BROW_COLS, EYES, HAIR, LIPS, SKIN } from '../look/palettes';
+import { BROWS as BROW_COLS, EYES, HAIR, LIPS, fitSkinSel, skinTone } from '../look/palettes';
 import { PRESETS } from '../look/presets';
 import { nearest, type FaceTraits, type RGB } from './analyze';
 
 /** The 3D lighting brightens skin a little; match a touch darker so the avatar reads true to the photo. */
-export const skinForAvatar = (c: RGB): RGB => [c[0] * 0.92, c[1] * 0.92, c[2] * 0.92];
+/**
+ * The measured skin as the avatar's skin. The skin material is calibrated (sumanova-us-113: the lit
+ * cheek renders the picked colour), so the selfie maps straight to the palette — no fixed darkening.
+ */
+export const skinForAvatar = (c: RGB): RGB => c;
 
 /** Variant id by family name (clamped), so catalogue order changes can't break it. */
 function id(slot: Slot, family: string, n = 0): number | null {
@@ -38,7 +42,10 @@ export function looksFromTraits(t: FaceTraits): { name: string; look: Look }[] {
   const hairCol = natHair[nearest(t.hair, natHair, 0.8)];
   const browCol = t.hairLength === 'none' ? BROW_COLS[nearest(t.brows, BROW_COLS, 0.8)] : hairCol;
   const base = structuredClone(PRESETS[0].look);
-  base.skin = SKIN[nearest(skinForAvatar(t.skin), SKIN, 0.9)];
+  // depth + undertone (+ a fine nudge to close the gap) from the measured skin (sumanova-us-113)
+  const sel = fitSkinSel('#' + skinForAvatar(t.skin).map((v) => Math.round(Math.max(0, Math.min(255, v))).toString(16).padStart(2, '0')).join(''));
+  base.skin = skinTone(sel.depth, sel.under, sel.fine);
+  base.skinSel = sel;
   base.color.hair = hairCol;
   base.color.brows = browCol;
   base.color.beard = hairCol;
