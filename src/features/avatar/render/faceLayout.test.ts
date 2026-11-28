@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
-import { faceLayout, noseLayoutOf, MIN_EYE_NOSE } from './faceLayout';
+import { faceLayout, noseLayoutOf, MIN_EYE_NOSE, MIN_EYE_GAP, EYE_R, EYE_X, EYE_Y } from './faceLayout';
 import { EYE_SHAPES, HEADS, NOSES } from '../look/face';
 import { headFromParams } from '../sculptV2';
 import { DEFAULT_LOOK, TUNE_KEYS, TUNE_PLACEMENT, normalizeLook, zeroTune, type Tune } from '../look/config';
@@ -10,15 +10,15 @@ import { noseYFor } from '../sculpt3d/head';
 
 // sumanova-us-112: one feature layout for the whole face
 describe('faceLayout', () => {
-  it('zero tune = the old constants, for every head, eye and nose variant', () => {
+  it('zero tune = the base constants (us-116 defaults), for every head, eye and nose variant', () => {
     for (const hv of HEADS.filter((_, i) => i % 7 === 0)) {
       const h = headFromParams(hv.p, 0);
       for (const e of EYE_SHAPES) {
         for (const n of NOSES) {
           const l = faceLayout(zeroTune(), h, e.p.size, n.p.len);
-          expect(l.ex).toBe(0.127 * (h.rx / 0.35) * (1 + 0 * 0.14));
-          expect(l.ey).toBe(-0.025);
-          expect(l.er).toBe(0.071 * e.p.size * (1 + 0 * 0.16));
+          expect(l.ex).toBe(EYE_X * (h.rx / 0.35) * (1 + 0 * 0.14));
+          expect(l.ey).toBe(EYE_Y);
+          expect(l.er).toBe(EYE_R * e.p.size * (1 + 0 * 0.16));
           expect(l.noseY).toBe(noseYFor(n.p));
           expect(l.mouthY).toBe(-0.205 * (h.ry / 0.39));
           expect([l.noseScale, l.mouthW, l.mouthScale, l.eyeTilt]).toEqual([1, 1, 1, 0]);
@@ -41,6 +41,8 @@ describe('faceLayout', () => {
       expect(l.mouthY).toBeLessThan(l.noseY - 0.03);
       expect(l.mouthY).toBeGreaterThanOrEqual(-0.27 * (h.ry / 0.39) * h.chinLow - 1e-12);
       for (const s of [-1, 1]) expect(l.eyeR(s) / l.er).toBeGreaterThanOrEqual(0.94 - 1e-12);
+      // us-116: the eyes (half-width ≈ 1.25 er) never meet at the bridge
+      expect(l.ex - 1.25 * l.er).toBeGreaterThanOrEqual(MIN_EYE_GAP / 2 - 1e-12);
     }
   });
 
@@ -85,6 +87,23 @@ describe('look tune', () => {
     for (const hv of HEADS.filter((_, i) => i % 5 === 0)) {
       expect(headFromParams(hv.p, zeroTune(), 0.5)).toEqual(headFromParams(hv.p, 0, 0.5));
       expect(headFromParams(hv.p, { ...zeroTune(), face: 0.4 }, 0)).toEqual(headFromParams(hv.p, 0.4, 0));
+    }
+  });
+});
+
+// sumanova-us-116: bigger, a little wider-set and lower eyes
+describe('eye defaults', () => {
+  it('are 12–18 % larger, wider apart and slightly lower than the old constants', () => {
+    expect(EYE_R / 0.071).toBeGreaterThanOrEqual(1.12);
+    expect(EYE_R / 0.071).toBeLessThanOrEqual(1.18);
+    expect(EYE_X).toBeGreaterThan(0.127);
+    expect(EYE_Y).toBeLessThan(-0.025);
+    // the default (largest) eye never needs the bridge guard rail, and stays above the nose
+    const h = headFromParams(HEADS[0].p, 0);
+    for (const e of EYE_SHAPES) {
+      const l = faceLayout({}, h, e.p.size, 1);
+      expect(l.ex).toBe(EYE_X * (h.rx / 0.35));
+      expect(l.ey - l.er * 0.62).toBeGreaterThan(l.noseY);
     }
   });
 });

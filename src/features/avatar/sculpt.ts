@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { AvatarConfig } from './config';
+import { EYE_R, EYE_X, EYE_Y } from './render/faceLayout';
 
 /**
  * Procedural sculpting helpers for the SUMANOVA avatar.
@@ -196,7 +197,7 @@ const reliefCache = new WeakMap<HeadShape, Relief | null>();
 /** Nominal feature anchors the relief keeps clear of (match render/Face.tsx). */
 export function faceAnchors(h: HeadShape) {
   const sx = h.rx / 0.35;
-  return { ex: 0.127 * sx, ey: -0.025, er: 0.071, noseY: -0.145, mouthY: -0.205 * (h.ry / 0.39), chinY: -h.ry * h.chinLow, earX: h.rx * 0.97 };
+  return { ex: EYE_X * sx, ey: EYE_Y, er: EYE_R, noseY: -0.145, mouthY: -0.205 * (h.ry / 0.39), chinY: -h.ry * h.chinLow, earX: h.rx * 0.97 };
 }
 
 function reliefOf(h: HeadShape): Relief | null {
@@ -230,7 +231,7 @@ function buildRelief(h: HeadShape): Relief | null {
     lobes.push({ ax: c[0], ay: c[1], az: c[2], bx: c[0], by: c[1], bz: c[2], ix: 1 / r, iy: 1 / r, iz: 1 / r, amp, d3: true, z0: 0, z1: 0, seg: false, l2: 0 });
   };
   // brow ridge: one soft band across the brow bone, over both eyes (broad, so it never reads as a frown)
-  const by = A.ey + 0.11;
+  const by = A.ey + 1.55 * A.er; // where the brows sit (Face.tsx Brows)
   front(-(A.ex + 0.07 * sx), by - 0.006, A.ex + 0.07 * sx, by - 0.006, 0.034, 0.013 * brow, 0.06, 0.18);
   for (const s of [-1, 1]) {
     // temples: a soft hollow beside the eyes, up under the hairline
@@ -269,7 +270,7 @@ function buildRelief(h: HeadShape): Relief | null {
 
   const keep: Keep[] = [];
   // eye openings: eyes, lids and lashes sit on them
-  for (const s of [-1, 1]) keep.push({ cx: s * A.ex, cy: A.ey, cz: 0, ix: 1 / (0.08 * sx), iy: 1 / 0.052, iz: 0, d3: false, q0: 1, q1: 1.9 });
+  for (const s of [-1, 1]) keep.push({ cx: s * A.ex, cy: A.ey, cz: 0, ix: 1 / (0.08 * sx * (A.er / 0.071)), iy: 1 / (0.052 * (A.er / 0.071)), iz: 0, d3: false, q0: 1, q1: 1.9 });
   // around the mouth (lips, teeth and open-mouth expressions are drawn on the surface)
   keep.push({ cx: 0, cy: A.mouthY - 0.022, cz: 0, ix: 1 / 0.14, iy: 1 / 0.068, iz: 0, d3: false, q0: 1, q1: 1.45 });
   // the nose root and bridge (the sculpted nose grows from the plain surface)

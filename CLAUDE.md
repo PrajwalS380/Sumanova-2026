@@ -234,6 +234,13 @@ blush styles, eyeshadow styles, liner styles, kajal, bindi, sindoor, gems ≤ 12
 roughness / sheen / clearcoat only. Lid colour, liner override (`linerLash`), kajal, bindi and gems in render/Face.tsx
 + render/Makeup.tsx. Studio: one "Makeup" category (`editor/MakeupPanel.tsx`) replaced Eyeshadow / Blush.
 Harness `&makeup=<json>`/`&makeups`, `&mpreset=<id>`/`&mpresets`.
+Eyes (us-116): base eye metrics `EYE_R`/`EYE_X`/`EYE_Y` in render/faceLayout.ts (+14 % size, wider, lower; bridge guard
+rail `MIN_EYE_GAP`); `sculpt.ts faceAnchors` reads them (relief keep-out / brow ridge). Each open eye = ONE sphere with
+`render/eyeMat.ts` `createEyeMat()` (sclera, caruncle wedge, waterline + kajal, procedural iris with parallax, pupil,
+lid contact shadow, key/fill catch-lights from fixed WORLD light dirs → same in every canvas). Uniform contract for
+us-117/118/120: uIrisCol(L/R), uIrisRadius, uPupil, uRing, uIrisPattern, uLidUpper/uLidLower (lid rot x, rot z — the
+blink updates uLidUpper.x), uCatch/uCatch2, uGaze, uSide. Shader: ascending smoothstep edges only (test). Mesh-count
+test `render/eyes.test.tsx` (jsdom render of `Eyes`, `mesh[name=eyeball]`). Harness `&eyecol`/`&eyecols`, `&expr=a,b`.
 
 ## Sandbox limits (this cloud environment)
 Outbound network to supabase.co / vercel.app is blocked from the shell; use Supabase MCP (`execute_sql`) and Vercel

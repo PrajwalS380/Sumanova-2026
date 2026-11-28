@@ -48,7 +48,7 @@ export interface SkinLayerUniforms {
 
 export function emptyLayers(): SkinLayerUniforms {
   const v4 = (n: number) => Array.from({ length: n }, () => new THREE.Vector4());
-  return { uMarkP: { value: v4(MAX_POINTS) }, uMarkC: { value: v4(MAX_POINTS) }, uMarkD: { value: v4(MAX_POINTS) }, uArea: { value: v4(MAX_AREAS) }, uAreaC: { value: v4(MAX_AREAS) }, uLay: { value: new THREE.Vector4(0.127, -0.025, -0.1, -0.205) }, uSpace: { value: new THREE.Vector4() }, uLines0: { value: new THREE.Vector4() }, uLines1: { value: new THREE.Vector4() }, uExpr0: { value: new THREE.Vector4() }, uExpr1: { value: new THREE.Vector4() }, uDimple: { value: new THREE.Vector4() }, uMk: { value: Array.from({ length: 6 }, () => new THREE.Vector4()) }, uMkC: { value: Array.from({ length: 10 }, () => new THREE.Vector4()) } };
+  return { uMarkP: { value: v4(MAX_POINTS) }, uMarkC: { value: v4(MAX_POINTS) }, uMarkD: { value: v4(MAX_POINTS) }, uArea: { value: v4(MAX_AREAS) }, uAreaC: { value: v4(MAX_AREAS) }, uLay: { value: new THREE.Vector4(0.1425, -0.033, -0.1, -0.205) }, uSpace: { value: new THREE.Vector4() }, uLines0: { value: new THREE.Vector4() }, uLines1: { value: new THREE.Vector4() }, uExpr0: { value: new THREE.Vector4() }, uExpr1: { value: new THREE.Vector4() }, uDimple: { value: new THREE.Vector4() }, uMk: { value: Array.from({ length: 6 }, () => new THREE.Vector4()) }, uMkC: { value: Array.from({ length: 10 }, () => new THREE.Vector4()) } };
 }
 
 const SH = { lid: 1, crease: 2, smoky: 3, cutcrease: 4, halo: 5, graphic: 6, wash: 7 } as const;
@@ -101,7 +101,7 @@ export function packCharacter(u: SkinLayerUniforms, lines: Lines | undefined, di
   const dOn = dimples && dimples.cheek !== 'none';
   u.uLines1.value.set(l?.marionette ?? 0, l?.neck ?? 0, l?.ageSpots ?? 0, dOn ? 0.4 + 0.6 * dimples!.depth : 0);
   u.uExpr0.value.set(w.smile, w.laugh, w.surprise, w.frown);
-  u.uExpr1.value.set(w.squint, w.side, lay?.er ?? 0.071, lay?.mouthW ?? 1);
+  u.uExpr1.value.set(w.squint, w.side, lay?.er ?? 0.081, lay?.mouthW ?? 1);
   u.uDimple.value.set(dOn ? (dimples!.cheek === 'left' ? 1 : dimples!.cheek === 'right' ? 2 : 3) : 0, dimples?.size ?? 0, dimples?.height ?? 0, 0);
   return (l ? 1 : 0) + (dOn ? 1 : 0);
 }
@@ -294,7 +294,7 @@ vec3 slCharacter(vec3 c, vec3 p) {
       float sx = s == 0 ? -1.0 : 1.0;
       float bit = sx > 0.0 ? mod(uDimple.x, 2.0) : floor(uDimple.x / 2.0);
       if (bit < 0.5) continue;
-      vec2 dc = vec2(sx * 0.15 * (ex / 0.127), my + 0.008 + 0.028 * uDimple.z);
+      vec2 dc = vec2(sx * 0.15 * (ex / 0.1425), my + 0.008 + 0.028 * uDimple.z);
       float r = 0.011 + 0.011 * uDimple.y;
       vec2 q = (p.xy - dc - vec2(sx * r * 0.25, 0.0)) / vec2(r, r * 1.15);
       float d = (1.0 - smoothstep(0.35, 1.0, length(q))) * step(0.05, p.z);

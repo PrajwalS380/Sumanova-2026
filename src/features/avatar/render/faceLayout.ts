@@ -4,8 +4,8 @@ import type { Tune } from '../look/config';
 /**
  * Where the face's features sit (sumanova-us-112) — the ONE copy of this maths. Face.tsx (eyes,
  * brows, nose, mouth, beard), Figure.tsx (glasses), Jewelry (via Face) and the sculpted nose
- * (sculpt3d/head.ts, through the head job's `nl`) all read it. Every tune key at 0 gives exactly
- * the pre-story constants.
+ * (sculpt3d/head.ts, through the head job's `nl`) all read it. Every tune key at 0 gives the base
+ * constants (EYE_R / EYE_X / EYE_Y, set by sumanova-us-116).
  *
  * Side convention: s = −1 is the avatar's right (x < 0), s = +1 its left.
  */
@@ -30,12 +30,20 @@ export interface FaceLayout {
 /** the eye-to-nose and nose-to-mouth clearances kept by the guard rails */
 export const MIN_EYE_NOSE = 0.012;
 export const MIN_NOSE_MOUTH = 0.035;
+/** the clearance kept between the two eyes' inner corners (approximate eye half-width 1.25 er) */
+export const MIN_EYE_GAP = 0.02;
+/** base eye metrics (sumanova-us-116; were 0.071 / 0.127 / −0.025): radius × eye-shape size, half-spacing at rx 0.35, height */
+export const EYE_R = 0.081;
+export const EYE_X = 0.1425;
+export const EYE_Y = -0.033;
 
 export function faceLayout(t: Partial<Tune> | undefined, h: Pick<HeadShape, 'rx' | 'ry' | 'chinLow'>, eyeSize: number, noseLen: number): FaceLayout {
   const v = (k: keyof Tune) => t?.[k] ?? 0;
-  const ex = 0.127 * (h.rx / 0.35) * (1 + v('eyeGap') * 0.14);
-  const ey = -0.025 + 0.03 * v('eyeHeight');
-  const er = 0.071 * eyeSize * (1 + v('eyeSize') * 0.16);
+  // us-116 defaults: eyes ~14 % larger, a little wider apart and lower than the us-112 constants
+  const er = EYE_R * eyeSize * (1 + v('eyeSize') * 0.16);
+  const ey = EYE_Y + 0.03 * v('eyeHeight');
+  // guard rail: the two eyes (half-width ≈ 1.25 er for the longest shapes) never meet at the bridge
+  const ex = Math.max(EYE_X * (h.rx / 0.35) * (1 + v('eyeGap') * 0.14), 1.25 * er + MIN_EYE_GAP / 2);
   // asymmetry: −1 = the left eye 6 % smaller / lower … +1 = the right one
   const sa = v('eyeSizeAsym'), ha = v('eyeHeightAsym');
   const eyeR = (s: number) => er * (1 - 0.06 * Math.max(0, s > 0 ? -sa : sa));

@@ -16,6 +16,7 @@ import type { Undertone } from '../look/palettes';
 import type { HearingP, PiercingP } from '../look/extras';
 import { taperTube, arc } from '../look/tube';
 import { Jewelry } from './Jewelry';
+import { createEyeMat } from './eyeMat';
 
 export function SkinMat({ color, nail = false, layers = null, finish }: { color: string; /** glossier, for fingernails */ nail?: boolean; /** skin marks (sumanova-us-113); null = the plain material */ layers?: SkinLayerUniforms | null; /** makeup finish (sumanova-us-115): surface only, never the tone */ finish?: string }) {
   if (nail) return <meshPhysicalMaterial color={color} roughness={0.28} clearcoat={0.6} clearcoatRoughness={0.3} />;
@@ -246,11 +247,14 @@ function About({ at, k, children }: { at: [number, number, number]; k: [number, 
   );
 }
 
-function Eyes({ f, ex, ey: eyM, er: erM, lay }: { f: FaceProps; ex: number; ey: number; er: number; lay?: FaceLayout }) {
+export function Eyes({ f, ex, ey: eyM, er: erM, lay }: { f: FaceProps; ex: number; ey: number; er: number; lay?: FaceLayout }) {
   const ey = eyM, er = erM;
   const { h, skin, eyes: p } = f;
   const e = f.expression;
   const upper = useRef<(THREE.Group | null)[]>([]);
+  // one EyeMat per eye (sumanova-us-116); blinks feed its lid contact shadow
+  const mats = useMemo(() => [createEyeMat(), createEyeMat()], []);
+  useEffect(() => () => mats.forEach((m) => m.dispose()), [mats]);
   const seed = useMemo(() => Math.random() * 10, []);
   const closedEye = (s: number) => e === 'sleeping' || e === 'laughing' || (e === 'winking' && s > 0);
   // Bright, wide-awake eyes by default (lids sit a little higher than the raw catalogue value).
@@ -272,6 +276,7 @@ function Eyes({ f, ex, ey: eyM, er: erM, lay }: { f: FaceProps; ex: number; ey: 
     upper.current.forEach((g, i) => {
       if (!g || closedEye(i === 0 ? -1 : 1)) return;
       g.rotation.x = open + (1.35 - open) * blink;
+      mats[i].eye.uLidUpper.value.x = g.rotation.x;
     });
   });
   const peak = p.peak ?? 0;
@@ -280,8 +285,6 @@ function Eyes({ f, ex, ey: eyM, er: erM, lay }: { f: FaceProps; ex: number; ey: 
   const long = p.long ?? 1;
   const pupil = 0.27 * (p.pupil ?? 1);
   const irisA = Math.min(1.1, p.iris * 1.32);
-  const rim = mix(f.colors.eyes, '#000000', 0.35 + 0.35 * (p.ring ?? 0.5));
-  const inner = mix(f.colors.eyes, '#fff4d8', 0.28);
   const lidEdge = mix(skin, '#6a3a2c', 0.3);
   return (
     <>
@@ -289,46 +292,31 @@ function Eyes({ f, ex, ey: eyM, er: erM, lay }: { f: FaceProps; ex: number; ey: 
       {[-1, 1].map((s, i) => {
         // per-side height / size (asymmetry slider); equal to the mean values when it's off
         const ey = lay ? lay.eyeY(s) : eyM, er = lay ? lay.eyeR(s) : erM;
-        const z = surfaceZ(h, s * ex, ey) - er * 0.5;
+        // sits a little deeper than before (us-116) so the larger eyeball protrudes as much as the old one did
+        const z = surfaceZ(h, s * ex, ey) - er * 0.56;
         const closed = closedEye(s);
+        const u = mats[i].eye;
+        u.uSide.value = s;
+        u.uIrisCol.value.set(f.colors.eyes);
+        u.uIrisColL.value.set(f.colors.eyes);
+        u.uIrisColR.value.set(f.colors.eyes);
+        u.uIrisRadius.value = irisA + 0.05;
+        u.uPupil.value = e === 'surprised' ? pupil * 0.75 : pupil;
+        u.uRing.value = p.ring ?? 0.5;
+        u.uLidUpper.value.set(open, s * peak * 0.22);
+        u.uLidLower.value.set(lower, s * lowTilt * 0.4);
+        u.uCaruncle.value.set(mix(skin, '#d9776f', 0.5));
+        u.uWater.value.set(mix(skin, '#e8a497', 0.5));
+        const kc = new THREE.Color(kajal?.color ?? '#141010');
+        u.uKajal.value.set(kc.r, kc.g, kc.b, kajal?.lower ?? 0);
         return (
           <group key={s}>
             <group position={[s * ex, ey, z]} rotation={[0, s * 0.2, s * -(p.tilt + (lay?.eyeTilt ?? 0))]} scale={[1.06 * long, p.squash * 0.9, 1]}>
               {!closed && (
                 <>
-                  <mesh>
-                    <sphereGeometry args={[er, 32, 24]} />
-                    <meshPhysicalMaterial color="#fbf8f4" roughness={0.2} clearcoat={1} clearcoatRoughness={0.08} emissive="#ffffff" emissiveIntensity={0.12} />
-                  </mesh>
-                  {/* iris: dark limbal rim, coloured iris, lighter ring round the pupil, pupil */}
-                  <mesh rotation={[Math.PI / 2, 0, 0]}>
-                    <sphereGeometry args={[er * 1.004, 32, 8, 0, Math.PI * 2, 0, irisA + 0.08]} />
-                    <meshStandardMaterial color={rim} roughness={0.3} />
-                  </mesh>
-                  <mesh rotation={[Math.PI / 2, 0, 0]}>
-                    <sphereGeometry args={[er * 1.007, 32, 8, 0, Math.PI * 2, 0, irisA]} />
-                    <meshPhysicalMaterial color={f.colors.eyes} roughness={0.25} clearcoat={1} emissive={f.colors.eyes} emissiveIntensity={0.12} />
-                  </mesh>
-                  <mesh rotation={[Math.PI / 2, 0, 0]}>
-                    <sphereGeometry args={[er * 1.0085, 32, 6, 0, Math.PI * 2, 0, pupil + (irisA - pupil) * 0.45]} />
-                    <meshStandardMaterial color={inner} roughness={0.3} transparent opacity={0.55} />
-                  </mesh>
-                  <mesh rotation={[Math.PI / 2, 0, 0]}>
-                    <sphereGeometry args={[er * 1.01, 24, 6, 0, Math.PI * 2, 0, e === 'surprised' ? pupil * 0.75 : pupil]} />
-                    <meshStandardMaterial color="#0d0907" roughness={0.1} />
-                  </mesh>
-                  <mesh position={[er * 0.3, er * 0.32, er * 0.93]}>
-                    <sphereGeometry args={[er * 0.15, 12, 8]} />
-                    <meshBasicMaterial color="#ffffff" />
-                  </mesh>
-                  <mesh position={[-er * 0.25, -er * 0.3, er * 0.96]}>
-                    <sphereGeometry args={[er * 0.07, 8, 6]} />
-                    <meshBasicMaterial color="#ffffff" />
-                  </mesh>
-                  {/* pink inner corner */}
-                  <mesh position={[-s * er * 0.93, -er * 0.06, er * 0.28]} scale={[0.8, 1, 0.7]}>
-                    <sphereGeometry args={[er * 0.13, 10, 8]} />
-                    <meshStandardMaterial color={mix(skin, '#d97f7a', 0.5)} roughness={0.35} />
+                  {/* the whole eyeball — sclera, caruncle, waterline, iris, pupil, lid shadows, catch-lights — is ONE mesh (EyeMat) */}
+                  <mesh material={mats[i]} name="eyeball">
+                    <sphereGeometry args={[er, 48, 32]} />
                   </mesh>
                   {/* lower lid (slanted per shape) with a soft lash-line edge */}
                   <group rotation={[0, 0, s * lowTilt * 0.4]}>

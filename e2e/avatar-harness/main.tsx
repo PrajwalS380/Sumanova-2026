@@ -45,7 +45,8 @@ if (q.get('presets')) {
   for (const id of ids) {
     const l: Look = structuredClone(DEFAULT_LOOK);
     l.pick[slot] = id;
-    if (q.get('expr')) l.expression = q.get('expr') as Look['expression'];
+    // &expr=<e> or &expr=a,b,c (one expression per figure)
+    if (q.get('expr')) { const ex = q.get('expr')!.split(','); l.expression = ex[looks.length % ex.length] as Look['expression']; }
     if (slot === 'dress') {
       l.pick.top = null;
       l.pick.bottom = null;
@@ -62,6 +63,10 @@ if (q.get('presets')) {
     const tune = tunes ? tunes[looks.length % tunes.length] : q.get('htune');
     if (tune) l.hair = normalizeHairTune(JSON.parse(tune));
     if (q.get('skin')) l.skin = '#' + q.get('skin');
+    // &eyecol=<hex> / &eyecols=<hex>|<hex>|… : eye colour (sumanova-us-116 review sheets)
+    if (q.get('eyecol')) l.color.eyes = '#' + q.get('eyecol');
+    const eyecols = q.get('eyecols')?.split('|');
+    if (eyecols) l.color.eyes = '#' + eyecols[looks.length % eyecols.length];
     // &skins=<hex>|<hex>|… : one skin per figure (skin-accuracy sheets, sumanova-us-113)
     const skins = q.get('skins')?.split('|');
     if (skins) l.skin = '#' + skins[looks.length % skins.length];
