@@ -1,28 +1,192 @@
-SUMANOVA — AVATAR USER STORY (prompt-style)
-PART 3 — EYES, BROWS & LASHES
-Baseline: build-103
+SUMANOVA — AVATAR USER STORY (detailed prompt)
+PART 3 — EYES, BROWS & LASHES (5/5)
+Baseline: build-103 (code as of SUM-202601 @ a810e50: SCULPT_VERSION 108, snv-thumbs-v41)
+Build order (eyes): us-116 → us-117 → us-118 → us-119 → us-120 (this story is last).
+  Depends on (hard):
+    - us-116 `EyeMat`: this story FEEDS uLidUpper / uLidLower from the new lid margins.
+    - us-117 `EyeController`: lids CONSUME its per-eye lid values (blink, gaze follow,
+      smile squint) — this story does not animate lids on its own.
+    - us-112 tune record (new lid / lash sliders are appended tune keys).
+  Uses if present (soft):
+    - us-115 makeup: eyeshadow is drawn on the lid meshes through a lid-local → head-local
+      mapping — the new lid geometry must provide head-space rest positions (step 2e) and
+      a crease curve (`lidCreaseCurve`) so crease / cut-crease follow the real fold; the
+      lash variant's built-in liner is drawn only when makeup liner is 'none' (us-115 rule).
+    - us-114 age preset sets `underEye` here (senior → bags); us-111 faceRelief hosts the
+      under-eye volumes (step 4); us-113 under-eye TONE stays in us-113.
+    - us-119 brow guard rails (brows never touch the upper lid / fold).
+  Not here: eyeball/iris (us-116, us-118), eye motion (us-117), brows (us-119), eye makeup
+  (us-115).
 
-sumanova-us-120 · EYES 5/5 · Lids and lashes for every eye
-STORY:  As a user with monolids, hooded or double-lidded eyes, I want them accurate, and soft
-        lashes that look like mascara, not spikes.
-TODAY:  Lashes are tubes; lid fold via torus lines.
-PROMPT: Make lashes lightweight ribbon cards with procedural alpha (soft tips, clumps), add a
-        mascara amount; sculpt the lid fold (double lid, hooded overhang, monolid with epicanthic
-        fold) into the lid geometry instead of a line; add under-eye shape (puffy / flat / bags).
-ACCEPT: - Monolid / hooded / double-lid families read correctly from the front and 3/4 views.
-WIN:    Accurate eye shapes across ethnicities.
+=========================================================================================
+sumanova-us-120 · Lids and lashes for every eye — true monolid, double lid, hooded,
+                  soft lashes, mascara and under-eyes
+=========================================================================================
 
-RULES (apply to this story):
+USER STORY
+  As a SUMANOVA user — whether I have monolids, double lids, hooded or deep-set eyes, an
+  epicanthic fold, puffy under-eyes or none — I want my avatar's eyelids to have my real
+  lid shape and soft, fluttery lashes (with or without mascara), so my eyes look like mine
+  and accurate across ethnicities, which Bitmoji's generic eye shapes don't manage.
+
+WHY (what the app has today — render/Face.tsx Eyes(), UpperLashes(), LowerLashes())
+  - Upper lid = a sphere cap rotated over the eyeball; lower lid = a half-sphere; their
+    edges are thin with a dark torus line. Lid type is faked: fold 1 = a thin darker torus
+    line above the lid, fold 2 (hooded) = a skin sphere segment overhang, fold 0 = nothing.
+    No epicanthic fold, no real crease depth, no lid thickness at the lash line.
+  - Lashes = 9–22 solid tapered tubes per upper lid, 5–12 lower — they read spiky/plastic
+    up close and alias at small sizes; no mascara control; lash colour = liner colour.
+  - Under-eye: nothing but us-113's tone layer.
+  - LASHES catalogue: 100 variants (10 families × 10), EyeP has fold 0/1/2, deep, peak,
+    lowTilt — no per-avatar lid or lash sliders.
+
+-----------------------------------------------------------------------------------------
+PROMPT (paste this to Claude)
+-----------------------------------------------------------------------------------------
+Implement sumanova-us-120 in the SUMANOVA repo (branch SUM-202601). Read CLAUDE.md first and
+confirm us-116 and us-117 are built. Scope: render/Face.tsx (lids & lashes), a new
+render/lids.ts (lid geometry builder) and render/lashes.ts (lash cards), look/config.ts
+(look.eyeLid, tune keys, colour key), sculpt.ts faceRelief (under-eye lobes, if us-111
+built), editor/categories.ts + AvatarStudio.tsx (Eyes / Lashes panels), the harness,
+tests, i18n. Never change eye or lash variant ids.
+
+1) DATA — look/config.ts
+   - `look.eyeLid?` (optional, normalised; undefined = derived from the eye variant):
+       type: 'auto' | 'double' | 'hooded' | 'monolid' | 'deepset' | 'epicanthic'
+       underEye: 'auto' | 'flat' | 'soft' | 'puffy' | 'bags'
+   - Tune keys (append to us-112 TUNE_KEYS, −1 … 1, default 0): lidCrease (crease height),
+     lidHood (how much skin overhangs), lidThick (lid margin thickness), lidOpen (resting
+     openness, small range), lashLength, lashCurl, lashVolume, lashMascara (0 … 1 used via
+     the + half of the range), underEyeAmount.
+   - Colour key `lashes` (nullable → current behaviour: liner colour / default dark).
+   - Zero tune + no eyeLid = the eye variant's own fold/lash look (A1 tolerance below).
+
+2) LID GEOMETRY — render/lids.ts
+   a. Replace the sphere caps with built lid surfaces that hug the eyeball (radius er·1.03 …
+      1.07) and have a THICK rounded margin (lid rim, ≈ 0.08·er, skin colour with a slightly
+      rosier inner edge where it meets the eye) — the lash line sits on the front of it.
+   b. Upper lid = two parts:
+        mobile lid  (below the crease): rotates for blinks/gaze (us-117 values), keeps the
+                    peak position / tilt from EyeP (peak, tilt);
+        fold / hood (above it, static): shaped by type —
+          double   : a soft crease line with real depth (a small inset groove) at
+                     lidCrease height; the mobile lid tucks under it when open;
+          hooded   : the fold skin overhangs and covers part/all of the mobile lid by lidHood;
+          monolid  : smooth continuous lid from brow to lash line, no crease, slightly
+                     fuller; the lash line is closer to the fold;
+          deepset  : crease set deeper under a stronger brow ridge (+ us-111 browRidge if
+                     built; keep us-116 DeepSet shading);
+          epicanthic: monolid or low double with a skin fold covering the inner corner
+                     (caruncle partly hidden), the inner lid line sweeping down.
+      'auto' maps from EyeP.fold (0 → monolid, 1 → double, 2 → hooded) and EyeP.deep.
+   c. Lower lid: thick margin + waterline (us-116's band stays on the margin), slant from
+      lowTilt, lifts with us-117 smile squint; soft fold under it for 'soft'/'puffy'.
+   d. Seams: lid outer edges blend into the head skin (same SkinMat/skin layers, a slight
+      overlap tucked under the head surface) — no visible seam or gap at any blink stage,
+      at any face slider, on light and deep skin.
+   e. For us-115: each lid vertex carries its head-local REST position (attribute) so
+      eyeshadow patterns stay continuous with the skin and don't slide while blinking;
+      export `lidCreaseCurve(look, h, side)` for crease / cut-crease placement.
+   f. Feed the lid margin angles into EyeMat uLidUpper / uLidLower (contact shadow) every
+      frame (from the same us-117 values that drive the rotation).
+   g. Closed-eye expressions (sleeping, laughing, wink) use the closed mobile lid shape
+      (lash line curve) instead of the current separate ClosedEye tube if it looks better —
+      decide by screenshot; keep the happy "^" curve for laughing.
+
+3) SOFT LASHES — render/lashes.ts
+   a. Replace solid tubes with thin lash CARDS: narrow curved ribbons (each a small cluster
+      of 3–6 lashes) with a procedural alpha mask (fine tapered fibres, soft tips), rendered
+      with alphaTest + alpha-to-coverage when antialias is on (no sorting artefacts), one
+      mesh per eye pair (upper + lower).
+   b. Keep every LashP parameter meaning (len, density, curl, outer, clump, wisp, thick,
+      liner, wing, wingUp, bottom) so the 100 lash variants keep their character; tune keys
+      lashLength / lashCurl / lashVolume add on top.
+   c. Mascara (0 … 1): darker, thicker, slightly longer, more clumped (+ a little lower-lash
+      darkening); 0 = bare natural lashes (variant default).
+   d. Lashes follow the lid margin while blinking (attached to the mobile lid), never poke
+      through the lid, brows or glasses lenses; colour = color.lashes ?? today's rule.
+   e. Liner: the variant's built-in liner/wing (LashP.liner/wing) is drawn along the new lid
+      margin; if us-115 makeup liner ≠ 'none', makeup replaces it (us-115 rule).
+   f. LOD: below ~80 px eye-to-eye on screen draw a simplified lash strip (one card per lid)
+      — readable silhouette, fewer triangles.
+
+4) UNDER-EYES
+   - underEye 'flat' / 'soft' / 'puffy' / 'bags' + underEyeAmount → two inset lobes in us-111's
+     faceRelief (a soft fullness under the lower lid and, for bags, a gentle tear-trough
+     groove below it), part of the head job (key includes them). If us-111 is not built,
+     draw 'soft'/'puffy' as shading only (us-113 layer) and note it.
+   - 'auto' = flat (today). us-114's age preset sets this field.
+
+5) STUDIO UI
+   - Eyes category: "Lid type" chips (Auto, Double, Hooded, Monolid, Deep-set, Epicanthic)
+     + sliders Crease height, Hood, Lid thickness, Openness; "Under-eyes" chips + amount.
+   - Lashes category: existing variant grid + sliders Length, Curl, Volume, Mascara + lash
+     colour rail ("Same as liner" default). Camera on the 'eyes' frame.
+   - Labels translated (en, hi, kn, ta, te) via tools/i18n TSV + build.
+
+6) HARNESS — e2e/avatar-harness/main.tsx
+   - Reuse &tune, &expr, &skin, &blink (us-117), &makeup (us-115) where present; add
+     &eyelid=<json> if missing.
+   - Review sheets (frame=eyes and face): (a) 6 lid types on light / deep skin, front + 3/4;
+     (b) blink sequence per lid type (contact sheet via us-117's e2e script);
+     (c) 10 lash families × mascara 0 / 1; (d) under-eye options; (e) us-115 crease /
+     cut-crease eyeshadow on double, hooded and monolid; (f) 160 px thumbnail strip.
+
+7) CACHES
+   - Under-eye lobes enter the head job → bump SCULPT_VERSION by one from its CURRENT value
+     (was 108 when written). Lid/lash builders run on the main thread (cheap) unless moved
+     to the worker.
+   - Bump the snv-thumbs-vN store by one from its CURRENT value (was v41) — eye/lash
+     thumbnails change. Never reuse a number.
+   - Re-render the 12 starter pictures; owner sign-off.
+
+-----------------------------------------------------------------------------------------
+ACCEPTANCE CRITERIA (attach sheets)
+-----------------------------------------------------------------------------------------
+ A1 Old looks keep their eye/lash character (same family, same fold type via 'auto');
+    differences are the intended quality upgrade (owner sign-off on the 12 starters).
+ A2 Each lid type is clearly recognisable and accurate (owner + ideally people with those
+    eye shapes review): monolid has no crease, hooded overhangs, epicanthic covers the
+    inner corner, double shows a real crease with depth.
+ A3 No seams or gaps between lids and face at any blink stage, gaze, expression or face
+    slider; lid-contact shadow (us-116) follows the lids.
+ A4 Lashes look soft (no spikes, no shimmer/aliasing) at full-face and at 160 px;
+    mascara visibly changes them; lashes never poke through lids, brows or glasses.
+ A5 Under-eye options visible but gentle; bags look natural, not tired/ill by default.
+ A6 us-115 eyeshadow stays continuous with the skin and follows the crease on every lid
+    type (if us-115 is built).
+ A7 Performance: lids + lashes ≤ 4 meshes per face (from ~14 today), triangle budget
+    within 10 % of today; studio ≥ 55 fps on a mid-range phone; small-size LOD active.
+ A8 Quality gates: npm run typecheck, npm test, npm run build green; text translated.
+
+-----------------------------------------------------------------------------------------
+TESTS TO ADD
+-----------------------------------------------------------------------------------------
+ - look/config: eyeLid normalisation, new tune keys clamp, `lashes` colour key; old looks
+   unchanged.
+ - lids: 'auto' mapping from EyeP.fold/deep; mobile-lid margin angle equals the value fed
+   to EyeMat; head-local rest attribute present; crease curve inside the lid.
+ - lashes: card count bounds per LashP density; LOD switch threshold; mascara monotonic
+   (length/thickness non-decreasing with mascara).
+
+-----------------------------------------------------------------------------------------
+OUT OF SCOPE (other stories)
+-----------------------------------------------------------------------------------------
+ - Eyeball / iris (us-116, us-118), eye motion timing (us-117), brows (us-119), eye makeup
+   placements (us-115), under-eye tone (us-113), age preset logic (us-114).
+
+-----------------------------------------------------------------------------------------
+RULES
+-----------------------------------------------------------------------------------------
  - Original only: no Snapchat/Bitmoji assets, names, layouts, logos or yellow; no brands.
- - ₹0: free / open-source only; everything procedural or made in-house; no paid assets.
- - Smooth on a mid-range Android phone: geometry built in the worker (sculpt3d/async.ts),
-   cached; keep per-avatar triangles within the agreed budget; reduce-motion and data saver
-   respected; ≤ 8 canvases per harness page.
- - Saved avatars must keep working: never shift variant ids; extend normalizeLook() for any
-   new field; old looks get sensible defaults.
- - Bump SCULPT_VERSION (sculpt3d/jobs.ts) when a builder output changes and snv-thumbs-vN
-   (editor/thumbs.tsx) when the rendered look changes; re-render starter pictures
-   (e2e/preset-images.e2e.cjs); re-run the duplicate checker (?dupes=<slot>) for new catalogues.
+ - ₹0: procedural only; no paid assets.
+ - Accurate, respectful representation of every eye shape; neutral wording.
+ - Smooth on a mid-range Android phone; ≤ 8 canvases per harness page.
+ - Never shift eye or lash variant ids; old looks must keep working.
  - Verify visually in the harness (npx vite --config vite.avatar-test.config.ts, port 5199)
-   with before/after screenshots; npm run typecheck, npm test, npm run build stay green.
- - New UI text → tools/i18n TSV line + rebuild (en/hi/kn/ta/te).
+   before claiming done; restart the harness if a change doesn't show.
+ - Commit as PrajwalS380 <181549311+PrajwalS380@users.noreply.github.com> on SUM-202601,
+   with the story id `sumanova-us-120` in the message, no model names; `[skip ci]` for
+   in-progress pushes, the final story commit must change a non-docs file (CLAUDE.md);
+   after pushing, share the Android SUMANOVA.apk and iPhone SUMANOVA-unsigned.ipa links
+   from the new build-N release.
