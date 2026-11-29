@@ -1,27 +1,189 @@
-SUMANOVA — AVATAR USER STORY (prompt-style)
-PART 4 — NOSE & EARS
-Baseline: build-103
+SUMANOVA — AVATAR USER STORY (detailed prompt)
+PART 4 — NOSE & EARS (2/5)
+Baseline: code as of SUM-202601 @ 7d98ffd (us-111 … us-119 built; SCULPT_VERSION 112,
+snv-thumbs-v46)
+Build order (nose & ears): us-121 → us-122 → us-123 → us-124 → us-125.
+  Depends on (hard): us-121 `noseAnchors(look, h)` (alaL/alaR, rimL/rimR, septum,
+  bridgeTop/bridgeMid with normals). If us-121 is not built yet, build it first — never
+  place nose jewellery from fixed offsets again.
+  Provides for later stories — build as shared pieces:
+    - `earAnchors(look, h)` (minimal: helix-front top, helix rim, lobe, tragus per side,
+      head-local + normals, from today's ear placement in sculpt3d/head.ts) — the nath chain
+      needs it now; us-123 (ear sliders) MUST keep this API and update it for custom ears;
+      us-124 (ear jewellery) places everything on it.
+    - `render/jewelMotion.ts` — a tiny pendulum/catenary sway solver for hanging jewellery
+      (chains, drops, latkans) using the same at-rest/capture switch and reduce-motion rule
+      as hair (render/hairMotion.ts) — us-124 (jhumkas, drops) reuses it.
+    - jewellery materials & geometry kit (`render/jewelKit.ts`: metal, gem, pearl, enamel,
+      wire/chain builders) — us-124 and us-179 (necklaces, maang tikka) reuse it.
+    - `look.jewelOpt` container (step 1) — us-124 adds ear options to the same object.
+  Not here: ear jewellery (us-124), ear shape (us-123), necklaces / maang tikka (us-179).
 
-sumanova-us-122 · NOSE/EARS 2/5 · Nose rings, nath and septum done beautifully
-STORY:  As an Indian user, I want a real nath (nose ring with a chain to the ear) and studs
-        that sit exactly on my nostril.
-PROMPT: Place nose jewellery on the sculpted nostril surface (raycast to the head mesh instead
-        of the analytic nose), add nath-with-chain (chain arc to the ear/hair), clicker,
-        crystal stud sizes, gold/silver/oxidised metals.
-ACCEPT: - Jewellery touches the skin on all 100 noses (no float, no sink).
-WIN:    Culturally specific jewellery Bitmoji lacks.
+=========================================================================================
+sumanova-us-122 · Nose rings, nath and septum done beautifully
+=========================================================================================
 
-RULES (apply to this story):
- - Original only: no Snapchat/Bitmoji assets, names, layouts, logos or yellow; no brands.
- - ₹0: free / open-source only; everything procedural or made in-house; no paid assets.
- - Smooth on a mid-range Android phone: geometry built in the worker (sculpt3d/async.ts),
-   cached; keep per-avatar triangles within the agreed budget; reduce-motion and data saver
-   respected; ≤ 8 canvases per harness page.
- - Saved avatars must keep working: never shift variant ids; extend normalizeLook() for any
-   new field; old looks get sensible defaults.
- - Bump SCULPT_VERSION (sculpt3d/jobs.ts) when a builder output changes and snv-thumbs-vN
-   (editor/thumbs.tsx) when the rendered look changes; re-render starter pictures
-   (e2e/preset-images.e2e.cjs); re-run the duplicate checker (?dupes=<slot>) for new catalogues.
+USER STORY
+  As a SUMANOVA user — especially in India, where a nose pin or a bridal nath is part of who
+  I am — I want beautiful, real-looking nose jewellery that sits exactly on MY nostril: tiny
+  diamond studs, gold rings, a septum clicker, and a traditional nath with pearls and a fine
+  chain looping to my ear or hair that sways as I move, on the side I wear it, so my avatar
+  feels authentic in a way Bitmoji never offers.
+
+WHY (what the app has today)
+  - look/extras.ts NOSE_PIERCINGS: 25 arrangements × 4 metals (gold, silver, rose, black)
+    = 100 items; one slot `nosePierce`. Kinds stud / gem / hoop / ring / spike / bar /
+    chain drawn in render/Jewelry.tsx from primitives (spheres, tori, an octahedron "gem").
+  - Placement from offsets (nose y/z/w) — after us-121 it moves to noseAnchors.
+  - "Chain nath" is a short chain piece; there is no real nath (large ring with pearls/
+    beads and a chain to the ear/hair), no pearl drop (latkan), no clip-on nose cuff, no
+    choice of side, no oxidised / antique metals, no gem colour choice.
+  - Metal and gems look plasticky up close: no proper gem cut, no pearl sheen, no
+    environment-driven metal highlights tuned for jewellery.
+
+-----------------------------------------------------------------------------------------
+PROMPT (paste this to Claude)
+-----------------------------------------------------------------------------------------
+Implement sumanova-us-122 in the SUMANOVA repo (branch SUM-202601). Read CLAUDE.md first and
+confirm us-121 is built. Scope: look/extras.ts (append new nose designs), look/palettes.ts
+(append metals), look/config.ts (look.jewelOpt), new render/jewelKit.ts,
+render/jewelMotion.ts, render/earAnchors (inside render/nose.ts or a new render/ears.ts),
+render/Jewelry.tsx (nose zone), editor/categories.ts + AvatarStudio.tsx (Nose jewel panel),
+the harness, tests, i18n. Never change existing ids 0–99.
+
+1) DATA
+   a. Metals (look/palettes.ts METALS, append): oxidised silver, antique gold, white gold.
+      Keep gold, silver, rose, black unchanged.
+   b. Catalogue (look/extras.ts): keep NOSE_PIERCINGS ids 0–99 exactly; APPEND 20 new
+      designs × 5 metals (gold, silver, rose, oxidised, antique gold) = ids 100–199:
+        tiny diamond stud, flower stud (7-stone), solitaire stud, pearl-drop stud (latkan),
+        L-pin with gem, thin gold ring, beaded ring, twisted ring, septum clicker (gem row),
+        septum crescent, septum chain loop, nose cuff (clip-on, no piercing),
+        nath – small (ring + 3 pearls), nath – grand bridal (large ring, pearl & bead
+        cluster, gem drop) WITH chain, nath – paisley shape with pearls WITH chain,
+        nath – Rajasthani-style big ring WITH chain, nath – Bengali-style thin wide ring,
+        nostril + septum set, double nostril studs + chain bridge, high-nostril pin.
+      (Names are descriptive, original designs — no brands, no copying a jeweller's piece.)
+   c. `look.jewelOpt?` (optional, normalised): { nose?: { side: 'left' | 'right';
+      chainTo: 'ear' | 'hair'; gem?: hex | null } } — side mirrors the whole design (a nath
+      is traditionally on the left nostril — default 'left' for nath designs, otherwise the
+      design's own side); gem colour overrides the design's gem colour.
+   d. normalizeLook validates; old looks (no jewelOpt) render exactly as today.
+
+2) JEWEL KIT — render/jewelKit.ts (shared)
+   - Materials: metal (per METALS colour; low roughness, env-mapped highlights, oxidised =
+     darker recesses via a cheap cavity term), gem (a real round brilliant / pear cut made
+     with a lathe crown + pavilion, high specular + fake internal sparkle that twinkles with
+     view angle — no costly transmission), pearl (soft sheen + slight iridescence), enamel
+     (for meenakari-style colour).
+   - Geometry builders: wire ring (torus with correct gauge), beaded ring, twisted ring,
+     chain (instanced links along a curve), stud settings (prong, bezel, flower cluster),
+     drop (pear gem / pearl on a jump ring).
+   - All small, merged per piece, LOD for small on-screen sizes (beads → simple spheres,
+     chain links → a thin tube).
+
+3) PLACEMENT ON THE NOSE — render/Jewelry.tsx (nose zone)
+   - Studs: on alaL/alaR along the surface normal, flush with the skin (slight embed), size
+     scaled by the nose (noseSize).
+   - Rings: pass through the nostril rim (rimL/rimR) — part of the ring hidden inside the
+     carved nostril, the visible arc hugging the wing; ring diameter by design.
+   - Septum pieces: hang from the septum anchor, sit below the tip, follow tip lift/droop.
+   - Bridge pieces: bridgeMid / bridgeTop anchors.
+   - Nose cuff: clips on the ala rim without a hole.
+   - All pieces follow every us-121 nose shape and us-112 nose height/size, expressions
+     (laughing, surprised) and the us-185 mirroring later (anchors are head-local).
+
+4) NATH CHAIN
+   - Chain from the nath ring to: 'ear' → the helix-front top of the SAME side ear
+     (earAnchors), or 'hair' → a pin point on the hair above that ear (use the hair groom's
+     surface / us-110 sideLeft/sideRight anchor if present; else the scalp point above the
+     ear + hair thickness).
+   - Path: a catenary that rests ON the cheek (sampled along surfaceZ + small offset, never
+     inside the cheek or over the eye), sagging naturally, with 1–2 pearl/bead spacers.
+   - Sway: render/jewelMotion.ts — small pendulum on the chain sag and the nath drop, driven
+     by head motion (like hair), damped, frame-rate independent; still in captures and with
+     reduce-motion; paused when hidden.
+   - Hats / long hair: chain passes under hair locks and stops at the hat edge if the pin
+     point is covered.
+
+5) earAnchors (minimal, for this story)
+   - From today's ear transform in sculpt3d/head.ts (position, rotation, size, width,
+     lobe, point): helixTop, helixRim (a few points), lobe, tragus, per side, head-local
+     with normals. Export and test it; switch the existing ear piercings (Jewelry 'ear'
+     zone) to it only if it's pixel-identical — otherwise leave ears to us-124.
+
+6) STUDIO — Nose jewel category (existing slot `nosePierce`)
+   - Grid shows ids 0–199 with thumbnails (frame 'face34' for side visibility); filter chips
+     "Studs", "Rings", "Septum", "Nath", "Chains".
+   - Options under the grid: Side (Left / Right), Chain to (Ear / Hair) for chain designs,
+     Gem colour rail (with "Design colour").
+   - Labels translated (en, hi, kn, ta, te) via tools/i18n TSV + build.
+
+7) HARNESS — e2e/avatar-harness/main.tsx
+   - Reuse &tune (us-112/us-121), &turns, &skin, &htune, &anim, &shake (us-108) …; add
+     &jewelopt=<json> if missing.
+   - Review sheets: (a) all 20 new designs front + 3/4 on 2 skins; (b) nath with chain to
+     ear and to hair on 4 hairstyles (short, long loose, bun, middle part) + with a hat;
+     (c) 6 custom nose shapes from us-121 with studs, rings and septum; (d) chain sway
+     contact sheet (&shake=yaw).
+
+8) CACHES
+   - No head geometry change: no SCULPT_VERSION bump (unless jewellery moves into a worker
+     job — then bump by one from the CURRENT value).
+   - Old nose-jewel thumbnails must be unchanged; new ids get new thumbnail keys. Bump the
+     snv-thumbs-vN store (was v46) only if existing thumbnails change.
+   - Starter pictures pixel-identical.
+
+-----------------------------------------------------------------------------------------
+ACCEPTANCE CRITERIA (attach sheets)
+-----------------------------------------------------------------------------------------
+ A1 Old looks (ids 0–99, no jewelOpt) render exactly as before, except where us-121's
+    anchors already moved them.
+ A2 Every new design sits on the skin — studs flush, rings through the nostril rim, septum
+    under the tip — for 6 different nose shapes, all expressions, both sides.
+ A3 Nath chains rest on the cheek (never inside it, never over the eye), reach the ear or
+    the hair pin on 4 hairstyles, handle hats, and sway naturally; still in captures and
+    with reduce-motion.
+ A4 Metals, gems and pearls look like jewellery at full-face zoom (owner review); oxidised
+    and antique gold read distinctly; LOD keeps small avatars cheap.
+ A5 Side switch mirrors correctly; gem colour override works.
+ A6 Performance: a grand bridal nath with chain adds ≤ 2 draw calls and ≤ 6k triangles;
+    studio ≥ 55 fps on a mid-range phone.
+ A7 Cultural care: nath styles reviewed by the owner (and ideally people who wear them);
+    descriptive, respectful names.
+ A8 Quality gates: npm run typecheck, npm test, npm run build green; text translated;
+    duplicate checker clean for ids 100–199 (`?dupes=nosePierce&frame=face34`).
+
+-----------------------------------------------------------------------------------------
+TESTS TO ADD
+-----------------------------------------------------------------------------------------
+ - look/extras: ids 0–99 unchanged (snapshot of names + params), 200 total, unique names.
+ - look/palettes: METALS append-only.
+ - look/config: jewelOpt normalisation and defaults (nath → left).
+ - jewelMotion: settles, frame-rate independent, still mode (like hairMotion tests).
+ - earAnchors / chain: chain samples stay ≥ 1 mm above the face surface and below the eye
+   line for random nose/face tunes.
+
+-----------------------------------------------------------------------------------------
+OUT OF SCOPE (other stories)
+-----------------------------------------------------------------------------------------
+ - Nose shape (us-121), ear shape (us-123), ear jewellery and jhumkas (us-124), turntable
+   views (us-125), necklaces / maang tikka / matha patti (us-179), makeup (us-115).
+
+-----------------------------------------------------------------------------------------
+RULES
+-----------------------------------------------------------------------------------------
+ - Original only: no Snapchat/Bitmoji assets, names, layouts, logos or yellow; no brands,
+   no copies of real jewellers' designs.
+ - ₹0: procedural geometry and shaders; no paid assets.
+ - Respectful cultural representation; nothing applied by default.
+ - Smooth on a mid-range Android phone; reduce-motion respected; ≤ 8 canvases per harness
+   page.
+ - Never shift ids or reorder palettes; old looks must keep working.
  - Verify visually in the harness (npx vite --config vite.avatar-test.config.ts, port 5199)
-   with before/after screenshots; npm run typecheck, npm test, npm run build stay green.
- - New UI text → tools/i18n TSV line + rebuild (en/hi/kn/ta/te).
+   before claiming done; restart the harness if a change doesn't show.
+ - Commit as PrajwalS380 <181549311+PrajwalS380@users.noreply.github.com> on SUM-202601,
+   with the story id `sumanova-us-122` in the message, no model names; `[skip ci]` for
+   in-progress pushes, the final story commit must change a non-docs file (CLAUDE.md);
+   after pushing, share the Android SUMANOVA.apk and iPhone SUMANOVA-unsigned.ipa links
+   from the new build-N release.
