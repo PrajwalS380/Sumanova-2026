@@ -8,6 +8,7 @@ import type { Expression, Tune } from '../look/config';
 import { faceLayout, noseLayoutOf, type FaceLayout } from './faceLayout';
 import { emptyLayers, packCharacter, packLayers, packMakeup, SKIN_LAYERS_FRAG, type SkinLayerUniforms } from './skinLayers';
 import type { Makeup } from '../look/makeup';
+import { irisFor, type Iris } from '../look/iris';
 import { calibrateSkin } from './skinCal';
 import { Bindi, FaceGems, linerLash } from './Makeup';
 import { exprWeights, type Dimples, type Lines } from '../look/age';
@@ -106,6 +107,10 @@ export interface FaceProps {
   marks?: SkinMark[];
   /** makeup studio (sumanova-us-115); undefined = today's look exactly */
   makeup?: Makeup;
+  /** iris pattern / fun lens + per-eye and accent colours (sumanova-us-118); undefined = natural */
+  iris?: Iris;
+  eyesR?: string | null;
+  eyesAcc?: string | null;
   /** hair parting x (head-local) for sindoor; NaN = no parting (hairline centre) */
   partX?: number;
   hatOn?: boolean;
@@ -332,7 +337,7 @@ export function Eyes({ f, ex, ey: eyM, er: erM, lay }: { f: FaceProps; ex: numbe
     c.reduced = red;
     c.smile = smile;
     c.closedR = b.closedR; c.closedL = b.closedL;
-    ctl.setOverride(eyeDebug.gaze || eyeDebug.blink === false ? { yaw: eyeDebug.gaze?.[0], pitch: eyeDebug.gaze?.[1], blink: eyeDebug.blink === false ? 0 : undefined } : null);
+    ctl.setOverride(eyeDebug.gaze || eyeDebug.blink === false || eyeDebug.pupil ? { yaw: eyeDebug.gaze?.[0], pitch: eyeDebug.gaze?.[1], blink: eyeDebug.blink === false ? 0 : undefined, pupil: eyeDebug.pupil } : null);
     apply(ctl.step(dt * (eyeDebug.timeScale ?? 1), c));
   });
   const peak = p.peak ?? 0;
@@ -353,9 +358,17 @@ export function Eyes({ f, ex, ey: eyM, er: erM, lay }: { f: FaceProps; ex: numbe
         base.current.eyes[i].set(s * ex, ey, z);
         const u = mats[i].eye;
         u.uSide.value = s;
+        // per-eye colour, pattern and lens (us-118; natural + one colour = exactly the us-116 eye)
+        const ir = irisFor(s, f.iris, f.colors.eyes, f.eyesR, f.eyesAcc);
         u.uIrisCol.value.set(f.colors.eyes);
-        u.uIrisColL.value.set(f.colors.eyes);
-        u.uIrisColR.value.set(f.colors.eyes);
+        u.uIrisColL.value.set(ir.col);
+        u.uIrisColR.value.set(ir.col);
+        u.uIrisPattern.value = ir.pattern;
+        u.uLens.value = ir.lens;
+        u.uIrisAcc.value.set(ir.acc);
+        u.uIrisAmt.value = ir.amount;
+        u.uIrisAngle.value = ir.angle;
+        u.uIrisSeed.value = ir.seed;
         u.uIrisRadius.value = irisA + 0.05;
         u.uPupil.value = e === 'surprised' ? pupil * 0.75 : pupil;
         u.uRing.value = p.ring ?? 0.5;

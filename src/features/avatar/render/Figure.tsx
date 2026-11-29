@@ -64,6 +64,9 @@ export const Figure = memo(function Figure({ look, animate = true, poseOverride,
         lines={look.lines}
         dimples={look.dimples}
         makeup={look.makeup}
+        iris={look.iris}
+        eyesR={look.color.eyesR ?? null}
+        eyesAcc={look.color.eyesAcc ?? null}
         partX={partXOf(look, h)}
         hatOn={!!o.hat}
         under={look.skinSel?.under}

@@ -17,6 +17,7 @@ import { DEPTH_KEYS, TuneSliders } from './editor/TuneSliders';
 import { SkinDetailsPanel, SkinTonePanel } from './editor/SkinPanel';
 import { AgePanel } from './editor/AgePanel';
 import { MakeupPanel } from './editor/MakeupPanel';
+import { IrisPanel } from './editor/IrisPanel';
 import { MAX_GEMS } from './look/makeup';
 import { MAX_MARKS, type MarkKind, type SkinMark, type SkinSel } from './look/skin';
 import type { SkinPick } from './render/skinLayers';
@@ -175,6 +176,8 @@ export default function AvatarStudio() {
   const [tapDimple, setTapDimple] = useState(false);
   // makeup: tap the face to place a gem (sumanova-us-115)
   const [tapGem, setTapGem] = useState(false);
+  // the stage zooms to the eyes while the iris is being edited (sumanova-us-118)
+  const [irisZoom, setIrisZoom] = useState(false);
   const [live, setLive] = useState<Partial<Tune>>({});
   const [liveSculpt, setLiveSculpt] = useState<Partial<Tune>>({});
   useEffect(() => {
@@ -238,7 +241,7 @@ export default function AvatarStudio() {
         {loading ? (
           <div className="grid h-full place-items-center"><Loader2 className="h-7 w-7 animate-spin text-ink-mute" /></div>
         ) : gl ? (
-          <AvatarStage ref={stage} configs={[preview]} onSkinPick={(tapKind && cat.special === 'skinDetails') || (tapDimple && cat.special === 'age') || (tapGem && cat.special === 'makeup') ? onSkinPick : undefined} framing={depthDrag && cat.stage === 'head' ? 'head34' : cat.stage} className="!h-full !w-full touch-none" />
+          <AvatarStage ref={stage} configs={[preview]} onSkinPick={(tapKind && cat.special === 'skinDetails') || (tapDimple && cat.special === 'age') || (tapGem && cat.special === 'makeup') ? onSkinPick : undefined} framing={irisZoom && cat.id === 'eyes' ? 'eyes' : depthDrag && cat.stage === 'head' ? 'head34' : cat.stage} className="!h-full !w-full touch-none" />
         ) : (
           <div className="grid h-full place-items-center"><Avatar2D config={look} size={200} /></div>
         )}
@@ -286,7 +289,7 @@ export default function AvatarStudio() {
                   gl={gl}
                 />
               ) : (
-                <CategoryPanel cat={cat} look={look} onPick={pick} onColor={setColor} onTune={(k, v) => commit((l) => ({ ...l, tune: { ...l.tune, [k]: v } }))} onLive={onLive} onSkin={(hex, sel) => commit((l) => ({ ...l, skin: hex, skinSel: sel ?? undefined }))} onMarks={(m) => commit((l) => ({ ...l, skinMarks: m }))} tapKind={tapKind} setTapKind={setTapKind} age={{ smile: smilePreview, setSmile: setSmilePreview, tapDimple, setTapDimple, tapGem, setTapGem }} onApply={(fn) => commit(fn)} onResetTune={(keys) => commit((l) => ({ ...l, tune: { ...l.tune, ...Object.fromEntries(keys.map((k) => [k, 0])) } }))} onSpecial={(k, v) => commit((l) => ({ ...l, [k]: v }))} onHair={(t) => commit((l) => ({ ...l, hair: Object.keys(t).length ? t : undefined }))} onAccAt={(k, a) => commit((l) => ({ ...l, accAt: { ...l.accAt, [k]: a } }))} />
+                <CategoryPanel cat={cat} look={look} onPick={pick} onColor={setColor} onTune={(k, v) => commit((l) => ({ ...l, tune: { ...l.tune, [k]: v } }))} onLive={onLive} onSkin={(hex, sel) => commit((l) => ({ ...l, skin: hex, skinSel: sel ?? undefined }))} onMarks={(m) => commit((l) => ({ ...l, skinMarks: m }))} tapKind={tapKind} setTapKind={setTapKind} age={{ smile: smilePreview, setSmile: setSmilePreview, tapDimple, setTapDimple, tapGem, setTapGem, setIrisZoom }} onApply={(fn) => commit(fn)} onResetTune={(keys) => commit((l) => ({ ...l, tune: { ...l.tune, ...Object.fromEntries(keys.map((k) => [k, 0])) } }))} onSpecial={(k, v) => commit((l) => ({ ...l, [k]: v }))} onHair={(t) => commit((l) => ({ ...l, hair: Object.keys(t).length ? t : undefined }))} onAccAt={(k, a) => commit((l) => ({ ...l, accAt: { ...l.accAt, [k]: a } }))} />
               )}
             </motion.div>
           </AnimatePresence>
@@ -300,7 +303,7 @@ const STUDIO_BTN = 'grid h-10 w-10 shrink-0 place-items-center rounded-2xl bg-wh
 
 /* ------------------------------------------------------------------ panels */
 
-function CategoryPanel({ cat, look, onPick, onColor, onTune, onSpecial, onHair, onAccAt, onLive, onResetTune, onSkin, onMarks, tapKind, setTapKind, age, onApply }: { age: { smile: boolean; setSmile: (v: boolean) => void; tapDimple: boolean; setTapDimple: (v: boolean) => void; tapGem: boolean; setTapGem: (v: boolean) => void }; onApply: (f: (l: Look) => Look) => void; onSkin: (hex: string, sel: SkinSel | null) => void; onMarks: (m: SkinMark[] | undefined) => void; tapKind: MarkKind | null; setTapKind: (k: MarkKind | null) => void; cat: Category; look: Look; onPick: (s: Slot, id: number | null) => void; onColor: (k: ColorKey | 'skin', v: string | null) => void; onTune: (k: TuneKey, v: number) => void; onLive: (k: TuneKey, v: number | null) => void; onResetTune: (keys: TuneKey[]) => void; onSpecial: (k: 'expression' | 'pose', v: string) => void; onHair: (t: HairTune) => void; onAccAt: (k: 'hairAcc1' | 'hairAcc2', a: AnchorK) => void }) {
+function CategoryPanel({ cat, look, onPick, onColor, onTune, onSpecial, onHair, onAccAt, onLive, onResetTune, onSkin, onMarks, tapKind, setTapKind, age, onApply }: { age: { smile: boolean; setSmile: (v: boolean) => void; tapDimple: boolean; setTapDimple: (v: boolean) => void; tapGem: boolean; setTapGem: (v: boolean) => void; setIrisZoom: (v: boolean) => void }; onApply: (f: (l: Look) => Look) => void; onSkin: (hex: string, sel: SkinSel | null) => void; onMarks: (m: SkinMark[] | undefined) => void; tapKind: MarkKind | null; setTapKind: (k: MarkKind | null) => void; cat: Category; look: Look; onPick: (s: Slot, id: number | null) => void; onColor: (k: ColorKey | 'skin', v: string | null) => void; onTune: (k: TuneKey, v: number) => void; onLive: (k: TuneKey, v: number | null) => void; onResetTune: (keys: TuneKey[]) => void; onSpecial: (k: 'expression' | 'pose', v: string) => void; onHair: (t: HairTune) => void; onAccAt: (k: 'hairAcc1' | 'hairAcc2', a: AnchorK) => void }) {
   if (cat.special === 'expression' || cat.special === 'pose') {
     const list = cat.special === 'expression' ? EXPRESSIONS : POSES;
     const cur = cat.special === 'expression' ? look.expression : look.pose;
@@ -326,6 +329,7 @@ function CategoryPanel({ cat, look, onPick, onColor, onTune, onSpecial, onHair, 
       {cat.swatches && <SwatchGrid palette={cat.swatches.palette} value={cat.swatches.key === 'skin' ? look.skin : look.color[cat.swatches.key] ?? null} allowNone={cat.swatches.allowNone} onPick={(c) => onColor(cat.swatches!.key, c)} />}
       {cat.slot && isAccSlot(cat.slot) && <AccPlace slot={cat.slot} look={look} onAccAt={onAccAt} />}
       {cat.slot && <VariantGrid cat={cat} slot={cat.slot} look={look} onPick={(id) => onPick(cat.slot!, id)} />}
+      {cat.id === 'eyes' && <IrisPanel look={look} onChange={onApply} onZoom={age.setIrisZoom} />}
     </div>
   );
 }

@@ -8,7 +8,7 @@ import type { Look } from '../look/config';
 import { haptic } from '@/lib/haptics';
 import { cn } from '@/lib/cn';
 import { analyzeFace, frameHint, type FaceTraits, type FrameHint, type Pt, type RGB, type Sampler } from './analyze';
-import { looksFromTraits } from './generate';
+import { irisOffers, looksFromTraits, withIrisOffers, type IrisOffers } from './generate';
 
 export const SELFIE_LOOK_KEY = 'snv-selfie-look';
 
@@ -73,7 +73,12 @@ export default function SelfieAvatarScreen() {
   const [pick, setPick] = useState(0);
   // freckles seen in the selfie are offered, not forced (sumanova-us-113)
   const [freckles, setFreckles] = useState(false);
-  const shown = freckles ? looks.map((l) => ({ ...l, look: { ...l.look, skinMarks: [...(l.look.skinMarks ?? []), { k: 'freckles' as const, space: 'head' as const, area: 'noseCheeks', size: 0.5, amount: 0.55 }] } })) : looks;
+  // eye colours that differ, or a lighter ring round the pupil, are offered too (sumanova-us-118)
+  const [eyeDiff, setEyeDiff] = useState(false);
+  const [eyeRing, setEyeRing] = useState(false);
+  const offers: IrisOffers = live ? irisOffers(live) : { different: null, ring: null };
+  const withFreckles = freckles ? looks.map((l) => ({ ...l, look: { ...l.look, skinMarks: [...(l.look.skinMarks ?? []), { k: 'freckles' as const, space: 'head' as const, area: 'noseCheeks', size: 0.5, amount: 0.55 }] } })) : looks;
+  const shown = eyeDiff || eyeRing ? withFreckles.map((l) => ({ ...l, look: withIrisOffers(l.look, offers, { different: eyeDiff, ring: eyeRing }) })) : withFreckles;
 
   const stop = useCallback(() => {
     stream.current?.getTracks().forEach((t) => t.stop());
@@ -197,6 +202,16 @@ export default function SelfieAvatarScreen() {
           {live?.freckles && (
             <button onClick={() => { haptic(8); setFreckles((v) => !v); }} aria-pressed={freckles} className={cn('mt-3 rounded-xl px-3 py-1.5 text-xs font-bold', freckles ? 'bg-ink text-white' : 'bg-white text-ink-soft')}>
               {freckles ? 'Freckles added' : 'Add my freckles'}
+            </button>
+          )}
+          {offers.different && (
+            <button onClick={() => { haptic(8); setEyeDiff((v) => !v); }} aria-pressed={eyeDiff} className={cn('ml-2 mt-3 rounded-xl px-3 py-1.5 text-xs font-bold', eyeDiff ? 'bg-ink text-white' : 'bg-white text-ink-soft')}>
+              {eyeDiff ? 'Different eye colours added' : 'Different eye colours'}
+            </button>
+          )}
+          {offers.ring && (
+            <button onClick={() => { haptic(8); setEyeRing((v) => !v); }} aria-pressed={eyeRing} className={cn('ml-2 mt-3 rounded-xl px-3 py-1.5 text-xs font-bold', eyeRing ? 'bg-ink text-white' : 'bg-white text-ink-soft')}>
+              {eyeRing ? 'Ring added' : 'Add the ring round my pupils'}
             </button>
           )}
         </div>

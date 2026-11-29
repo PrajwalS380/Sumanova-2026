@@ -20,7 +20,8 @@ const CAMS: Record<ThumbFrame, { pos: [number, number, number]; target: [number,
   /** behind the head, a little to the side: ponytail / bun / braid / crown accessories */
   headback: { pos: [-0.75, 2.12, -1.85], target: [0, 2.0, 0], fov: 32 },
   face: { pos: [0, 1.99, 1.3], target: [0, 1.955, 0], fov: 30 },
-  eyes: { pos: [0.3, 2.01, 1.25], target: [0.075, 1.985, 0], fov: 12.5 },
+  // re-centred for the larger, lower us-116 eyes (sumanova-us-118: lens tiles need the whole eye)
+  eyes: { pos: [0.32, 2.0, 1.25], target: [0.085, 1.975, 0], fov: 13.5 },
   /** side of the head, so ear shapes read */
   ear: { pos: [1.5, 1.97, 0.3], target: [0.24, 1.955, -0.02], fov: 13 },
   /** three-quarter face: shows a nose's profile (hump, hook, tip angle) */
@@ -62,7 +63,7 @@ const cache = new Map<string, string>();
  * opens instantly on later visits. Bump the version whenever the renderer
  * changes how variants look.
  */
-const STORE = 'snv-thumbs-v44';
+const STORE = 'snv-thumbs-v45';
 const storeKey = (key: string) => `/__thumb/${encodeURIComponent(key)}`;
 async function fromStore(key: string): Promise<string | null> {
   try {

@@ -7,6 +7,7 @@ import { EAR_PIERCINGS, NOSE_PIERCINGS, BROW_PIERCINGS, LIP_PIERCINGS, TONGUE_PI
 import type { Variant } from './face';
 import { isHidden } from './hidden';
 import { normalizeMakeup, type Makeup } from './makeup';
+import { normalizeIris, type Iris } from './iris';
 import { normalizeAge, normalizeDimples, normalizeLines, type Age, type Dimples, type Lines } from './age';
 import { normalizeMarks, normalizeSkinSel, type SkinMark, type SkinSel } from './skin';
 import { HAIR_ACCESSORIES, ANCHOR_KINDS, hairAnchors, accAnchor, type AnchorK } from './hairAcc';
@@ -28,7 +29,7 @@ export type Slot = keyof typeof SLOTS;
 export type SlotParams<S extends Slot> = (typeof SLOTS)[S][number]['p'];
 
 /** Colour keys a user can change. */
-export const COLOR_KEYS = ['hair', 'hairMid', 'hairTip', 'hairHi', 'hairDeco', 'hairAcc1', 'hairAcc2', 'eyes', 'brows', 'beard', 'lips', 'shadow', 'blush', 'liner', 'top', 'outer', 'bottom', 'dress', 'shoes', 'socks', 'bag', 'hat'] as const;
+export const COLOR_KEYS = ['hair', 'hairMid', 'hairTip', 'hairHi', 'hairDeco', 'hairAcc1', 'hairAcc2', 'eyes', 'brows', 'beard', 'lips', 'shadow', 'blush', 'liner', 'top', 'outer', 'bottom', 'dress', 'shoes', 'socks', 'bag', 'hat', 'eyesR', 'eyesAcc'] as const;
 export type ColorKey = (typeof COLOR_KEYS)[number];
 
 /**
@@ -69,6 +70,8 @@ export interface Look {
   age?: Age;
   /** makeup studio (sumanova-us-115); undefined = today's look exactly */
   makeup?: Makeup;
+  /** iris pattern + fun lens (sumanova-us-118); undefined = the natural iris. Colours: eyes (left / both), eyesR, eyesAcc */
+  iris?: Iris;
   expression: Expression;
   pose: Pose;
 }
@@ -128,6 +131,7 @@ export function normalizeLook(raw: unknown): Look {
     ...(normalizeDimples(r.dimples) ? { dimples: normalizeDimples(r.dimples) } : {}),
     ...(normalizeAge(r.age) ? { age: normalizeAge(r.age) } : {}),
     ...(normalizeMakeup(r.makeup) ? { makeup: normalizeMakeup(r.makeup) } : {}),
+    ...(normalizeIris(r.iris) ? { iris: normalizeIris(r.iris) } : {}),
     expression: EXPRESSIONS.includes(r.expression as Expression) ? (r.expression as Expression) : 'happy',
     pose: POSES.includes(r.pose as Pose) ? (r.pose as Pose) : 'standing',
   };

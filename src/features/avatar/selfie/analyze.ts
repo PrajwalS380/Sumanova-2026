@@ -3,6 +3,7 @@
  * landmarks (478 points incl. irises, normalised 0–1) plus the photo's pixels.
  * Nothing is uploaded. Pure functions so it can be unit-tested.
  */
+import { deltaE2000, hexToLab } from '../look/palettes';
 export interface Pt { x: number; y: number }
 export type RGB = [number, number, number];
 /** Average colour of a small patch around a normalised point. */
@@ -36,6 +37,11 @@ export interface FaceTraits {
   /** face-slider values measured from the landmarks (sumanova-us-112), each within ±0.6 */
   /** small dark spots clearly visible on the cheeks / nose (sumanova-us-113): freckles are OFFERED, never forced */
   freckles: boolean;
+  /** per-eye iris colours (sumanova-us-118; landmarks 473 = the person's left eye, 468 = their right) */
+  eyesL: RGB;
+  eyesR: RGB;
+  /** a clearly lighter ring around the pupil (central heterochromia / hazel), or null */
+  eyeRing: RGB | null;
   sliders: { faceWidth: number; faceLength: number; jawWidth: number; eyeHeight: number; noseHeight: number; mouthHeight: number; mouthWidth: number };
 }
 
@@ -174,6 +180,12 @@ export function analyzeFace(lm: Pt[], sample: Sampler, aspect = 1): FaceTraits {
   // Colours of eyes, lips, brows.
   const irisR = Math.max(d(P(L.irisL), P(L.irisLEdge)), faceW * 0.015);
   const eyes = median([S(lerp(P(L.irisL), P(L.irisLEdge), 0.45), irisR * 0.35), S(lerp(P(L.irisR), P(L.irisREdge), 0.45), irisR * 0.35), S(P(L.irisL), irisR * 0.3), S(P(L.irisR), irisR * 0.3)]);
+  // per eye (sumanova-us-118): the same two samples per eye, kept apart; plus inner (near the pupil) vs outer iris
+  const eyeOf = (c: number, e: number) => median([S(lerp(P(c), P(e), 0.45), irisR * 0.35), S(P(c), irisR * 0.3)]);
+  const eyesR_ = eyeOf(L.irisL, L.irisLEdge), eyesL_ = eyeOf(L.irisR, L.irisREdge);
+  const ringOf = (c: number, e: number) => [S(lerp(P(c), P(e), 0.42), irisR * 0.12), S(lerp(P(c), P(e), 0.8), irisR * 0.12)] as const;
+  const [inR, outR] = ringOf(L.irisL, L.irisLEdge), [inL, outL] = ringOf(L.irisR, L.irisREdge);
+  const eyeRing = ringFrom(median([inR, inL]), median([outR, outL]));
   const lips = median([S(lerp(P(L.lipUpIn), P(L.lipTop), 0.5), r * 0.6), S(lerp(P(L.lipLowIn), P(L.lipBottom), 0.5), r * 0.7), S(lerp(P(L.mouthL), P(L.lipLowIn), 0.35), r * 0.5)]);
   const browMidL = lerp(P(L.browLUp), P(L.browLDown), 0.5), browMidR = lerp(P(L.browRUp), P(L.browRDown), 0.5);
   const brows = median([S(browMidL, r * 0.6), S(browMidR, r * 0.6)]);
@@ -220,7 +232,7 @@ export function analyzeFace(lm: Pt[], sample: Sampler, aspect = 1): FaceTraits {
   // Quality: big enough and lit well enough.
   const quality = Math.max(0, Math.min(1, (faceW / aspect / 0.35) * 0.5 + (Math.min(skinL, 70) / 70) * 0.5));
 
-  return { skin, hair, eyes, lips, brows, hairLength, hairVolume, beard, faceShape, eyeShape, eyeSize, eyeGap, browThick, noseWidth, lips_, mouthWidth, quality, freckles, sliders };
+  return { skin, hair, eyes, lips, brows, hairLength, hairVolume, beard, faceShape, eyeShape, eyeSize, eyeGap, browThick, noseWidth, lips_, mouthWidth, quality, freckles, sliders, eyesL: eyesL_, eyesR: eyesR_, eyeRing };
 }
 
 /** Live framing check for the camera guide (fast — geometry + one brightness sample). */
@@ -239,3 +251,15 @@ export function frameHint(faces: Pt[][], sample: Sampler | null): FrameHint {
   if (sample && lightness(sample(f[L.skinL].x, f[L.skinL].y, 0.02)) < 28) return 'light';
   return 'ok';
 }
+
+// --- iris suggestions (sumanova-us-118) ------------------------------------------
+const rgbHex = (c: RGB) => '#' + c.map((v) => Math.round(Math.max(0, Math.min(255, v))).toString(16).padStart(2, '0')).join('');
+/** the inner iris is a clearly lighter / different ring than the outer iris → its colour, else null */
+export function ringFrom(inner: RGB, outer: RGB): RGB | null {
+  const a = hexToLab(rgbHex(inner)), b = hexToLab(rgbHex(outer));
+  return a[0] - b[0] > 8 && deltaE2000(a, b) > 10 ? inner : null;
+}
+/** ΔE2000 between the two measured eyes */
+export const eyeDifference = (t: Pick<FaceTraits, 'eyesL' | 'eyesR'>) => deltaE2000(hexToLab(rgbHex(t.eyesL)), hexToLab(rgbHex(t.eyesR)));
+/** offer "Different eye colours" only when the eyes clearly differ (ΔE2000 > 12) in a good photo */
+export const offerHeterochromia = (t: Pick<FaceTraits, 'eyesL' | 'eyesR' | 'quality'>) => t.quality >= 0.55 && eyeDifference(t) > 12;

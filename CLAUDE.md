@@ -251,6 +251,13 @@ glances/pointer; blinks keep running), `eyeDebug` (harness only). `withAvatarAtR
 alias) also stills every eye (`registerEyes` rest hook applies the base pose at once). animate=false (thumbnails,
 frameloop 'never') = base pose. Harness `&gaze=yawDeg,pitchDeg`, `&blink=0`, `&look=pointer|camera|none`,
 `&eyeslow=0.1`, `&exprseq=happy,neutral`, `window.__eyes()`; sheets `node e2e/eye-motion.e2e.cjs <out> shake|pointer|blink|squint`.
+Iris (us-118): `look/iris.ts` (`look.iris` optional: pattern natural/ring/flecks/sector/sunburst/limbal/cloudy +
+patternEye, amount, angle; fun lens none/galaxy/catslit/heart/star/flower/ring-glow/spiral/mirror/snow + lensEye; codes =
+list index → EyeMat uIrisPattern / uLens; `irisFor(s, …)` = one eye's uniforms, s +1 = the avatar's left). Colour keys
+`eyesR` (right eye, null = same) / `eyesAcc` (null = `autoAccent`). EYES palette append-only (40); rail = `EYE_NATURAL`
+then `EYE_FUN`. Studio `editor/IrisPanel.tsx` under the eye grid (stage framing `eyes` while editing). Selfie:
+`eyesL`/`eyesR`/`eyeRing` traits, `offerHeterochromia` (ΔE2000 > 12, `deltaE2000` in palettes.ts), `irisOffers` /
+`withIrisOffers` = optional buttons; never a lens. Harness `&iris`/`&irises`, `&eyecolr`, `&eyeacc`, `&pupil=0.7`.
 
 ## Sandbox limits (this cloud environment)
 Outbound network to supabase.co / vercel.app is blocked from the shell; use Supabase MCP (`execute_sql`) and Vercel

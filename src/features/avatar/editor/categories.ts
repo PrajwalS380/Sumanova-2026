@@ -2,7 +2,7 @@ import type { LucideIcon } from 'lucide-react';
 import { Baby, Brush, CircleDot, Crown, Ear, Eye, Footprints, Glasses, Gem, HardHat, Laugh, PersonStanding, Scissors, Shirt, ShoppingBag, Smile, Sparkles, Flower2, Wind, Drama, Hand, Ruler, Droplet, Ribbon, Snowflake } from 'lucide-react';
 import type { ColorKey, Slot, TuneKey } from '../look/config';
 import type { ThumbFrame } from './thumbs';
-import { HAIR, EYES, BROWS, LIPS, CLOTH } from '../look/palettes';
+import { HAIR, EYE_NATURAL, EYE_FUN, BROWS, LIPS, CLOTH } from '../look/palettes';
 
 export type Mode = 'style' | 'face' | 'saved';
 
@@ -58,7 +58,7 @@ export const CATEGORIES: Category[] = [
     { key: 'chinPad', label: 'Chin forward', group: 'Structure' }, { key: 'chinWidth', label: 'Chin width', group: 'Structure' }, { key: 'chinCleft', label: 'Chin cleft', group: 'Structure' },
     { key: 'smileFold', label: 'Smile fold', group: 'Structure' },
   ], thumb: 'head', stage: 'head' },
-  { id: 'eyes', mode: 'face', label: 'Eyes', icon: Eye, slot: 'eyes', color: { key: 'eyes', palette: EYES }, sliders: [
+  { id: 'eyes', mode: 'face', label: 'Eyes', icon: Eye, slot: 'eyes', color: { key: 'eyes', palette: [...EYE_NATURAL, ...EYE_FUN] }, sliders: [
     { key: 'eyeSize', label: 'Eye size' }, { key: 'eyeGap', label: 'Eye spacing' }, { key: 'eyeHeight', label: 'Eye height' }, { key: 'eyeTilt', label: 'Eye tilt' },
     { key: 'eyeSizeAsym', label: 'Eye size balance', group: 'Asymmetry' }, { key: 'eyeHeightAsym', label: 'Eye height balance', group: 'Asymmetry' },
   ], thumb: 'face', stage: 'head' },

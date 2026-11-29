@@ -136,23 +136,23 @@ export function MakeupPanel({ look, onChange, tapGem, setTapGem }: { look: Look;
   );
 }
 
-function Chip({ on, onClick, children }: { on: boolean; onClick: () => void; children: React.ReactNode }) {
+export function Chip({ on, onClick, children }: { on: boolean; onClick: () => void; children: React.ReactNode }) {
   return <button onClick={onClick} aria-pressed={on} className={cn('shrink-0 rounded-xl px-3 py-1.5 text-xs font-bold', on ? 'bg-ember-cream text-noir' : 'bg-ink/[0.05] text-ink-mute')}>{children}</button>;
 }
-function Row({ label, children }: { label: string; children: React.ReactNode }) {
+export function Row({ label, children }: { label: string; children: React.ReactNode }) {
   return <div><p className="eyebrow mb-1.5">{label}</p><div className="flex flex-wrap gap-1.5">{children}</div></div>;
 }
-function Swatches({ label, palette, value, onPick }: { label: string; palette: string[]; value: string | null; onPick: (c: string | null) => void }) {
+export function Swatches({ label, palette, value, onPick }: { label: string; palette: string[]; value: string | null; onPick: (c: string | null) => void }) {
   return (
     <div>
-      <p className="eyebrow mb-1.5">{label}</p>
+      {label && <p className="eyebrow mb-1.5">{label}</p>}
       <div className="no-scrollbar -mx-3 flex gap-1.5 overflow-x-auto px-3">
         {palette.map((c) => <button key={c} aria-label={c} onClick={() => onPick(c)} className={cn('h-8 w-8 shrink-0 rounded-2xl ring-2', value === c ? 'ring-ember-amber' : 'ring-ink/10')} style={{ background: c }} />)}
       </div>
     </div>
   );
 }
-function Slide({ label, value, onDone, min = 0 }: { label: string; value: number; onDone: (v: number) => void; min?: number }) {
+export function Slide({ label, value, onDone, min = 0 }: { label: string; value: number; onDone: (v: number) => void; min?: number }) {
   const [v, setV] = useState<number | null>(null);
   const shown = v ?? value;
   const done = () => { if (v != null && v !== value) onDone(v); setV(null); };

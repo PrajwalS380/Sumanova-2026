@@ -1,8 +1,8 @@
 import { hairId } from '../look/hair';
 import { normalizeLook, SLOTS, zeroTune, type ColorKey, type Look, type Slot } from '../look/config';
-import { BROWS as BROW_COLS, EYES, HAIR, LIPS, fitSkinSel, skinTone } from '../look/palettes';
+import { BROWS as BROW_COLS, EYE_NATURAL, HAIR, LIPS, fitSkinSel, skinTone } from '../look/palettes';
 import { PRESETS } from '../look/presets';
-import { nearest, type FaceTraits, type RGB } from './analyze';
+import { nearest, offerHeterochromia, type FaceTraits, type RGB } from './analyze';
 
 /** The 3D lighting brightens skin a little; match a touch darker so the avatar reads true to the photo. */
 /**
@@ -50,7 +50,8 @@ export function looksFromTraits(t: FaceTraits): { name: string; look: Look }[] {
   base.color.brows = browCol;
   base.color.beard = hairCol;
   base.color.hairTip = null;
-  base.color.eyes = EYES.slice(0, 20)[nearest(t.eyes, EYES.slice(0, 20), 0.9)];
+  // natural iris colours only (sumanova-us-118 adds hazel, amber, grey-blue …); never a fun colour or lens
+  base.color.eyes = EYE_NATURAL[nearest(t.eyes, EYE_NATURAL, 0.9)];
   base.color.lips = LIPS.slice(0, 10)[nearest(t.lips, LIPS.slice(0, 10), 0.9)];
   base.pick.head = id('head', t.faceShape, 2) ?? base.pick.head;
   base.pick.eyes = id('eyes', t.eyeShape, 2) ?? base.pick.eyes;
@@ -74,4 +75,27 @@ export function looksFromTraits(t: FaceTraits): { name: string; look: Look }[] {
     // Validate exactly like a saved avatar, so the result always loads in the studio.
     return { name: h ? h[0] : 'Shaved', look: normalizeLook(l) };
   });
+}
+
+// --- iris offers (sumanova-us-118): shown on the result screen, never applied on their own --------------
+const hexOf = (c: [number, number, number]) => '#' + c.map((v) => Math.round(Math.max(0, Math.min(255, v))).toString(16).padStart(2, '0')).join('');
+export interface IrisOffers {
+  /** the two eyes clearly differ: natural colours for the avatar's left / right eye */
+  different: { left: string; right: string } | null;
+  /** a lighter ring round the pupil: the accent colour for pattern 'ring' */
+  ring: string | null;
+}
+export function irisOffers(t: FaceTraits): IrisOffers {
+  const different = t.eyesL && t.eyesR && offerHeterochromia(t)
+    ? { left: EYE_NATURAL[nearest(t.eyesL, EYE_NATURAL, 0.9)], right: EYE_NATURAL[nearest(t.eyesR, EYE_NATURAL, 0.9)] }
+    : null;
+  const ring = t.eyeRing && t.quality >= 0.55 ? hexOf(t.eyeRing) : null;
+  return { different: different && different.left !== different.right ? different : null, ring };
+}
+/** apply the offers the person switched on (natural pattern / colours only — never a fun lens) */
+export function withIrisOffers(look: Look, o: IrisOffers, use: { different: boolean; ring: boolean }): Look {
+  const l = { ...look, color: { ...look.color } };
+  if (use.different && o.different) { l.color.eyes = o.different.left; l.color.eyesR = o.different.right; }
+  if (use.ring && o.ring) { l.iris = { pattern: 'ring', patternEye: 'both', amount: 0.45, angle: 0.15, lens: 'none', lensEye: 'both' }; l.color.eyesAcc = o.ring; }
+  return l;
 }

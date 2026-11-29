@@ -81,4 +81,4 @@ export function reducedMotion(): boolean {
 }
 
 /** review switches set by the avatar harness (&gaze, &blink, &look) — never by the app */
-export const eyeDebug: { gaze?: [number, number]; blink?: boolean; look?: 'pointer' | 'camera' | 'none'; /** slow motion for contact sheets */ timeScale?: number } = {};
+export const eyeDebug: { gaze?: [number, number]; blink?: boolean; look?: 'pointer' | 'camera' | 'none'; /** slow motion for contact sheets */ timeScale?: number; /** pupil scale (us-118 review) */ pupil?: number } = {};

@@ -28,7 +28,14 @@ export const EYES = [
   '#2a170e', '#3b2414', '#4e2f1f', '#5a3a22', '#6e4528', '#7a5230', '#8f6a3c', '#a07a3e', '#5b6b2e', '#4c6b3c',
   '#3e7a52', '#2f6f5f', '#3f6f8f', '#4f86b0', '#6b8fb5', '#8ab0d0', '#5a6a7a', '#7a7a7a', '#9aa0a6', '#2a2a35',
   '#6b3fa8', '#9b5fc0', '#c0457a', '#d98a3a', '#e9c46a', '#c8e0f0',
+  // sumanova-us-118 (append only): hazel green, hazel brown, amber, honey, grey-blue, steel grey, grey-green, deep green,
+  // olive, light brown, very dark brown, violet-grey, icy blue, teal-green
+  '#6b7a3a', '#7d5a2c', '#b5741f', '#a8822e', '#6f86a0', '#6c7680', '#6f7f6a', '#2f5a35',
+  '#5e6a2a', '#8a5d36', '#1c0f09', '#6e6a86', '#9cc4dc', '#2e7a6e',
 ];
+/** the colour rail order (sumanova-us-118): natural irises first, then the fun brights (indices 20–25) */
+export const EYE_NATURAL = [...EYES.slice(0, 20), ...EYES.slice(26)];
+export const EYE_FUN = EYES.slice(20, 26);
 
 export const BROWS = HAIR.slice(0, 19);
 
@@ -91,6 +98,29 @@ export function hexToLab(hex: string): [number, number, number] {
   const X = (0.4124 * r + 0.3576 * g + 0.1805 * b) / 0.95047, Y = 0.2126 * r + 0.7152 * g + 0.0722 * b, Z = (0.0193 * r + 0.1192 * g + 0.9505 * b) / 1.08883;
   const f = (t: number) => (t > 216 / 24389 ? Math.cbrt(t) : (24389 / 27 * t + 16) / 116);
   return [116 * f(Y) - 16, 500 * (f(X) - f(Y)), 200 * (f(Y) - f(Z))];
+}
+
+/** CIEDE2000 colour difference between two L*a*b* colours (sumanova-us-118: selfie eye comparison) */
+export function deltaE2000(x: [number, number, number], y: [number, number, number]): number {
+  const [L1, a1, b1] = x, [L2, a2, b2] = y;
+  const rad = Math.PI / 180;
+  const C1 = Math.hypot(a1, b1), C2 = Math.hypot(a2, b2), Cm = (C1 + C2) / 2;
+  const G = 0.5 * (1 - Math.sqrt(Cm ** 7 / (Cm ** 7 + 25 ** 7)));
+  const ap1 = (1 + G) * a1, ap2 = (1 + G) * a2;
+  const Cp1 = Math.hypot(ap1, b1), Cp2 = Math.hypot(ap2, b2);
+  const hp = (a: number, b: number) => { const h = Math.atan2(b, a) / rad; return h < 0 ? h + 360 : h; };
+  const h1 = Cp1 ? hp(ap1, b1) : 0, h2 = Cp2 ? hp(ap2, b2) : 0;
+  const dL = L2 - L1, dC = Cp2 - Cp1;
+  let dh = h2 - h1;
+  if (Cp1 * Cp2 === 0) dh = 0; else if (dh > 180) dh -= 360; else if (dh < -180) dh += 360;
+  const dH = 2 * Math.sqrt(Cp1 * Cp2) * Math.sin((dh / 2) * rad);
+  const Lm = (L1 + L2) / 2, Cpm = (Cp1 + Cp2) / 2;
+  let hm = h1 + h2;
+  if (Cp1 * Cp2 !== 0) hm = Math.abs(h1 - h2) > 180 ? (h1 + h2 + (h1 + h2 < 360 ? 360 : -360)) / 2 : (h1 + h2) / 2;
+  const T = 1 - 0.17 * Math.cos((hm - 30) * rad) + 0.24 * Math.cos(2 * hm * rad) + 0.32 * Math.cos((3 * hm + 6) * rad) - 0.2 * Math.cos((4 * hm - 63) * rad);
+  const SL = 1 + (0.015 * (Lm - 50) ** 2) / Math.sqrt(20 + (Lm - 50) ** 2), SC = 1 + 0.045 * Cpm, SH = 1 + 0.015 * Cpm * T;
+  const RT = -2 * Math.sqrt(Cpm ** 7 / (Cpm ** 7 + 25 ** 7)) * Math.sin(60 * Math.exp(-(((hm - 275) / 25) ** 2)) * rad);
+  return Math.sqrt((dL / SL) ** 2 + (dC / SC) ** 2 + (dH / SH) ** 2 + RT * (dC / SC) * (dH / SH));
 }
 
 /** depth 0 (very fair) … 23 (very deep): evenly spaced in L* */
