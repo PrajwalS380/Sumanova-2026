@@ -1,4 +1,5 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { pushBack } from '@/lib/backStack';
 import { useT } from '@/lib/i18n';
 import { MeButton } from '@/components/MeButton';
 import { Link } from 'react-router-dom';
@@ -61,11 +62,11 @@ export default function CameraScreen() {
   const [flashFx, setFlashFx] = useState(false);
   const [timer, setTimer] = useState<(typeof TIMER_STEPS)[number]>(0);
   const [countdown, setCountdown] = useState(0);
-  const [filterIdx, setFilterIdx] = useState(0);
+  // live filter index (filters are now swiped in the snap editor; horizontal swipes here switch tabs)
+  const [filterIdx] = useState(0);
   const [showFilterName, setShowFilterName] = useState(false);
   const [recProgress, setRecProgress] = useState(0);
   const holdTimer = useRef<ReturnType<typeof setTimeout>>();
-  const swipe = useRef<{ x: number; y: number } | null>(null);
   const gallery = useRef<HTMLInputElement>(null);
   const mirror = cam.facing === 'user';
   const filter = FILTERS[filterIdx];
@@ -91,11 +92,10 @@ export default function CameraScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [recorder.recording]);
 
-  function changeFilter(dir: 1 | -1) {
-    haptic(5);
-    setFilterIdx((i) => (i + dir + FILTERS.length) % FILTERS.length);
-    setShowFilterName(true);
-  }
+  // Android back / back gesture: close the snap editor, lens browser or lens tray first — never leave the app
+  useEffect(() => (captured ? pushBack(() => setCaptured(null)) : undefined), [captured]);
+  useEffect(() => (browser ? pushBack(() => setBrowser(false)) : undefined), [browser]);
+  useEffect(() => (lensTray ? pushBack(() => setLensTray(false)) : undefined), [lensTray]);
 
   async function takePhoto() {
     const video = videoRef.current;
@@ -204,14 +204,9 @@ export default function CameraScreen() {
   return (
     <div
       className="relative h-full w-full overflow-hidden bg-black"
-      onPointerDown={(e) => (swipe.current = { x: e.clientX, y: e.clientY })}
-      onPointerUp={(e) => {
-        const s = swipe.current;
-        swipe.current = null;
-        if (!s || recorder.recording) return;
-        const dx = e.clientX - s.x;
-        if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(e.clientY - s.y) * 1.5) changeFilter(dx < 0 ? 1 : -1);
-      }}
+      // horizontal swipes switch tabs (AppShell), like the familiar camera-first layout; filters are swiped in the
+      // snap editor after capture. While recording, swipes are ignored.
+      data-no-swipe={recorder.recording || captured || browser ? '' : undefined}
     >
       <video
         ref={videoRef}

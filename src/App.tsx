@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useRef, type ReactNode } from 'react';
 import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { initNative } from '@/lib/nativeInit';
+import { handleBack } from '@/lib/backStack';
 import { startContactAutoSync } from '@/lib/contacts';
 import { liveShare } from '@/lib/chat/extras';
 import { InboxProvider } from '@/providers/InboxProvider';
@@ -76,16 +77,25 @@ function NativeBridge() {
   const location = useLocation();
   const path = useRef(location.pathname);
   path.current = location.pathname;
+  const nav = useRef(navigate);
+  nav.current = navigate;
+  // ONE back-button listener for the app's lifetime. (It used to be re-added on every navigation — useNavigate
+  // changes identity — so one back press fired several "go back"s and ran past the start, closing the app.)
   useEffect(() => {
     void initNative(() => {
+      // an open overlay (snap editor, sheet, picker) closes first
+      if (handleBack()) return true;
       const p = path.current;
       if (p === '/' || p === '/auth/welcome') return false;
-      if (ROOTS.includes(p)) navigate('/');
-      else if (/^\/chat\/[^/]+$/.test(p)) navigate('/chat');
-      else navigate(-1);
+      const go = nav.current;
+      if (ROOTS.includes(p)) go('/', { replace: true });
+      else if (/^\/chat\/[^/]+$/.test(p)) go('/chat');
+      // no in-app history to go back to (opened from a notification / link): go home instead of leaving
+      else if (((window.history.state as { idx?: number } | null)?.idx ?? 0) < 1) go('/', { replace: true });
+      else go(-1);
       return true;
     });
-  }, [navigate]);
+  }, []);
   useEffect(() => screenProtection.init(), []);
   // Contacts (when the person turned it on): re-match on start and every return to the app.
   const { session } = useAuth();
