@@ -2,7 +2,10 @@ import { describe, expect, it, vi } from 'vitest';
 import { render } from '@testing-library/react';
 
 // r3f's frame loop isn't available outside a <Canvas>; the eyes only use it for blinks
-vi.mock('@react-three/fiber', () => ({ useFrame: () => undefined }));
+vi.mock('@react-three/fiber', async () => {
+  const THREE = await import('three');
+  return { useFrame: () => undefined, useThree: () => ({ camera: new THREE.PerspectiveCamera(30), size: { width: 300, height: 300 } }) };
+});
 
 import { Eyes } from './Face';
 import { faceLayout } from './faceLayout';

@@ -20,7 +20,7 @@ import * as THREE from 'three';
  *   uLidLower     vec2   lower lid (rotation x, rotation z)
  *   uCatch        vec3   key light direction (WORLD, normalised; turned into view space in the shader)
  *   uCatch2       vec3   fill light direction (WORLD) → smaller secondary sparkle
- *   uGaze         vec2   iris offset in eye-local units (reserved for us-117; 0 here)
+ *   uGaze         vec2   gaze (yaw, pitch) in rad, eye-local: turns the iris + pupil (us-117 EyeController)
  *   uSide         float  −1 = the avatar's right eye, +1 its left
  *   uCaruncle     vec3   inner-corner pink (skin-tinted)
  *   uWater        vec3   waterline colour
@@ -123,7 +123,12 @@ vec3 eyCatch(vec3 L, vec3 V, vec3 N, vec3 F, float r0, float r1) {
 const COLOR_BODY = /* glsl */ `
 vec3 eyD = normalize(vEyeDir);
 float eyFront = smoothstep(-0.05, 0.25, eyD.z);
-vec2 eyQ = eyD.xy - uGaze + vEyePar * 0.24 * eyFront;
+// gaze (us-117): the iris and pupil turn by (yaw, pitch); sclera, caruncle, lids and catch-lights stay put
+float eyCy = cos(uGaze.x), eySy = sin(uGaze.x), eyCp = cos(uGaze.y), eySp = sin(uGaze.y);
+vec3 eyDI = vec3(eyD.x * eyCy - eyD.z * eySy, eyD.y, eyD.x * eySy + eyD.z * eyCy);
+eyDI = vec3(eyDI.x, eyDI.y * eyCp - eyDI.z * eySp, eyDI.y * eySp + eyDI.z * eyCp);
+float eyFrontI = smoothstep(-0.05, 0.25, eyDI.z);
+vec2 eyQ = eyDI.xy + vEyePar * 0.24 * eyFrontI;
 float eyR = length(eyQ) / sin(uIrisRadius);
 float eyA = atan(eyQ.y, eyQ.x);
 // sclera: warm off-white, rosier toward the edges and the corners, no veins
@@ -154,7 +159,7 @@ if (uIrisPattern < 0.5) {
   // pupil
   float pr = sin(uPupil) / sin(uIrisRadius);
   ir = mix(ir, vec3(0.03, 0.022, 0.02), (1.0 - smoothstep(pr - 0.015, pr + 0.035, eyR)));
-  eyCol = mix(eyCol, ir, (1.0 - smoothstep(0.975, 1.02, eyR)) * eyFront);
+  eyCol = mix(eyCol, ir, (1.0 - smoothstep(0.975, 1.02, eyR)) * eyFrontI);
 }
 // lids: waterline above the lower lid (kajal paints over it), then the contact shadows
 float eyTu = dot(eyD, eyLidN(uLidUpper, 1.0));

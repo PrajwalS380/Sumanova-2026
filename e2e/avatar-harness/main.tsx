@@ -10,8 +10,11 @@ import { PRESETS } from '@/features/avatar/look/presets';
 import { normalizeHairTune } from '@/features/avatar/look/hair';
 import type { AnchorK } from '@/features/avatar/look/hairAcc';
 import { liveHairMotion } from '@/features/avatar/render/hairMotion';
+import { eyeDebug } from '@/features/avatar/render/eyeLook';
+import { liveEyeControllers } from '@/features/avatar/render/eyeMotion';
 import { BODIES, HEADS, type HeadP } from '@/features/avatar/look/face';
 (window as unknown as { __hairMotion: () => number[] }).__hairMotion = liveHairMotion;
+(window as unknown as { __eyes: () => unknown }).__eyes = () => liveEyeControllers().map((c) => JSON.parse(JSON.stringify(c.state)));
 
 /**
  * Visual harness.
@@ -24,6 +27,12 @@ import { BODIES, HEADS, type HeadP } from '@/features/avatar/look/face';
  *   &fem=0|1                             force the body femininity (&fems=0,1,… per figure)
  */
 const q = new URLSearchParams(location.search);
+// eye review (sumanova-us-117): &gaze=yawDeg,pitchDeg fixes the gaze, &blink=0 stops blinks, &look=pointer|camera|none
+// (pointer = an interactive stage that follows the mouse), &exprseq=happy,neutral cycles expressions every 1.5 s
+if (q.get('gaze')) { const [gy, gp] = q.get('gaze')!.split(',').map((v) => (+v * Math.PI) / 180); eyeDebug.gaze = [gy, gp ?? 0]; }
+if (q.get('blink') === '0') eyeDebug.blink = false;
+if (q.get('eyeslow')) eyeDebug.timeScale = +q.get('eyeslow')!; // &eyeslow=0.1 → eye motion at 1/10 speed (contact sheets)
+if (q.get('look') === 'camera' || q.get('look') === 'none') eyeDebug.look = q.get('look') as 'camera' | 'none';
 if (q.get('presetImages')) void import('./dupes').then((m) => m.presetImages());
 // ?skinList=1 → window.__skins = the picker palettes (e2e/skin-accuracy.e2e.cjs reads them)
 if (q.get('skinList')) void import('@/features/avatar/look/palettes').then((m) => {
@@ -186,6 +195,17 @@ function App() {
     return () => cancelAnimationFrame(id);
   }, []);
   (React as typeof import('react')).useEffect(() => {
+    const seq = q.get('exprseq')?.split(',');
+    if (!seq) return;
+    let k = 0;
+    const t = setInterval(() => {
+      k++;
+      looks.forEach((l, i) => (looks[i] = { ...l, expression: seq[k % seq.length] as Look['expression'] }));
+      force(k + 10);
+    }, 1500);
+    return () => clearInterval(t);
+  }, []);
+  (React as typeof import('react')).useEffect(() => {
     if (!sw) return;
     const [slot, ids] = sw;
     const [a, b] = ids.split(',').map(Number);
@@ -201,7 +221,7 @@ function App() {
     <div style={{ display: 'flex', flexWrap: 'wrap' }}>
       {looks.map((l, i) => (
         <div key={i} style={{ width: size, height: size * (frame === 'head' ? 1 : 1.3), position: 'relative' }}>
-          <AvatarStage configs={[q.get('bare') ? { ...l, pick: { ...l.pick, hair: q.get('hair') ? l.pick.hair : null } } : l]} bare={!!q.get('bare')} poses={[(q.get('poses') ? q.get('poses')!.split(',')[i] : q.get('pose')) as never]} interactive={false} framing={frame} turn={(q.get('turns') ? +q.get('turns')!.split(',')[i] : +(q.get('turn') ?? 0)) + yaw} cam={q.get('cam') ? (() => { const n = q.get('cam')!.split(',').map(Number); return { pos: [n[0], n[1], n[2]] as [number, number, number], target: [n[3], n[4], n[5]] as [number, number, number] }; })() : undefined} />
+          <AvatarStage configs={[q.get('bare') ? { ...l, pick: { ...l.pick, hair: q.get('hair') ? l.pick.hair : null } } : l]} bare={!!q.get('bare')} poses={[(q.get('poses') ? q.get('poses')!.split(',')[i] : q.get('pose')) as never]} interactive={q.get('look') === 'pointer'} framing={frame} turn={(q.get('turns') ? +q.get('turns')!.split(',')[i] : +(q.get('turn') ?? 0)) + yaw} cam={q.get('cam') ? (() => { const n = q.get('cam')!.split(',').map(Number); return { pos: [n[0], n[1], n[2]] as [number, number, number], target: [n[3], n[4], n[5]] as [number, number, number] }; })() : undefined} />
           <span style={{ position: 'absolute', left: 6, top: 4, color: '#aaa', font: '11px sans-serif' }}>{i + +(q.get('from') ?? 0)}</span>
         </div>
       ))}

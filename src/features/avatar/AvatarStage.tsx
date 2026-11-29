@@ -1,4 +1,5 @@
-import { withHairAtRest } from './render/hairMotion';
+import { withAvatarAtRest } from './render/hairMotion';
+import { EyeLookProvider } from './render/eyeLook';
 import { forwardRef, Suspense, useEffect, useImperativeHandle, useRef } from 'react';
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
@@ -107,8 +108,8 @@ function Capturer({ apiRef }: { apiRef: React.MutableRefObject<AvatarStageHandle
       cam.lookAt(0, 1.2, 0);
     }
     cam.updateProjectionMatrix();
-    // hair at rest in the picture (never caught mid-swing)
-    const blob = await withHairAtRest(async () => {
+    // the whole avatar at rest in the picture: hair never caught mid-swing, eyes open and straight (us-117)
+    const blob = await withAvatarAtRest(async () => {
       gl.render(scene, cam);
       return new Promise<Blob>((resolve, reject) => gl.domElement.toBlob((b) => (b ? resolve(b) : reject(new Error('Capture failed'))), 'image/png'));
     });
@@ -142,11 +143,14 @@ export const AvatarStage = forwardRef<AvatarStageHandle, { configs: Look[]; pose
       <directionalLight position={[-2, 3, -3.5]} intensity={1.8} color="#c4dcff" />
       <directionalLight position={[2.5, 1.4, -3]} intensity={0.9} color="#ffb07a" />
       <Suspense fallback={null}>
+        {/* the eyes follow the pointer on the interactive studio stage, else look at the camera (us-117) */}
+        <EyeLookProvider follow={interactive && !duo}>
         {configs.map((c, i) => (
           <group key={i} position={[duo ? (i === 0 ? -0.55 : 0.55) : 0, 0, 0]} rotation={[0, duo ? (i === 0 ? 0.35 : -0.35) : turn, 0]}>
             <Figure look={c} poseOverride={poses[i]} bare={bare} />
           </group>
         ))}
+        </EyeLookProvider>
       </Suspense>
       <ContactShadows position={[0, 0, 0]} opacity={0.55} scale={6} blur={2.6} far={3} color="#1a0d06" />
       {interactive && <OrbitControls ref={controls as never} target={start.target} enablePan={false} minDistance={1.2} maxDistance={7} minPolarAngle={0.6} maxPolarAngle={1.75} enableDamping dampingFactor={0.08} />}

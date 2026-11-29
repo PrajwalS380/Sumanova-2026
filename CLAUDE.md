@@ -241,6 +241,16 @@ lid contact shadow, key/fill catch-lights from fixed WORLD light dirs → same i
 us-117/118/120: uIrisCol(L/R), uIrisRadius, uPupil, uRing, uIrisPattern, uLidUpper/uLidLower (lid rot x, rot z — the
 blink updates uLidUpper.x), uCatch/uCatch2, uGaze, uSide. Shader: ascending smoothstep edges only (test). Mesh-count
 test `render/eyes.test.tsx` (jsdom render of `Eyes`, `mesh[name=eyeball]`). Harness `&eyecol`/`&eyecols`, `&expr=a,b`.
+Eye motion (us-117): `render/eyeMotion.ts` `EyeController` (pure TS, fixed 120 Hz, seeded; setTarget / setOverride
+(us-185) / setPersonality (us-184) / setStill) → per-eye yaw/pitch (head space, rel. to the splayed rest), blink,
+upper/lower lid offsets, pupil. Face.tsx computes the target direction from the Face root's matrixWorld each frame
+(eyes hold the camera while the head moves), drives the lid groups + EyeMat uGaze (now (yaw, pitch) rad — turns the
+iris in the shader) / uPupil / uLidUpper/Lower. Glances off while following the pointer. `render/eyeLook.tsx`:
+`EyeLookProvider` (AvatarStage; studio pointer plane world z 0.75 ≈ 0.6 m before the face, drag or 3 s idle → camera), `reducedMotion()` (no
+glances/pointer; blinks keep running), `eyeDebug` (harness only). `withAvatarAtRest()` (hairMotion.ts; `withHairAtRest`
+alias) also stills every eye (`registerEyes` rest hook applies the base pose at once). animate=false (thumbnails,
+frameloop 'never') = base pose. Harness `&gaze=yawDeg,pitchDeg`, `&blink=0`, `&look=pointer|camera|none`,
+`&eyeslow=0.1`, `&exprseq=happy,neutral`, `window.__eyes()`; sheets `node e2e/eye-motion.e2e.cjs <out> shake|pointer|blink|squint`.
 
 ## Sandbox limits (this cloud environment)
 Outbound network to supabase.co / vercel.app is blocked from the shell; use Supabase MCP (`execute_sql`) and Vercel

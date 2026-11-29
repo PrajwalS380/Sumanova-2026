@@ -1,6 +1,6 @@
 import { useSculpt } from '../sculpt3d/async';
-import { useEffect, useMemo, useRef, type ReactNode } from 'react';
-import { useFrame } from '@react-three/fiber';
+import { useContext, useEffect, useMemo, useRef, type ReactNode } from 'react';
+import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import { mix, shellGeometry, smooth, softDot, surfaceShape, surfaceTube, surfaceZ, wobble, type HeadShape } from '../sculpt';
 import type { BeardP, BrowP, EarP, EyeP, LashP, MouthP, NoseP } from '../look/face';
@@ -17,6 +17,9 @@ import type { HearingP, PiercingP } from '../look/extras';
 import { taperTube, arc } from '../look/tube';
 import { Jewelry } from './Jewelry';
 import { createEyeMat } from './eyeMat';
+import { aim, EyeController, registerEyes, type EyeContext, type EyeState } from './eyeMotion';
+import { EyeLookCtx, eyeDebug, reducedMotion } from './eyeLook';
+import { avatarStill } from './hairMotion';
 
 export function SkinMat({ color, nail = false, layers = null, finish }: { color: string; /** glossier, for fingernails */ nail?: boolean; /** skin marks (sumanova-us-113); null = the plain material */ layers?: SkinLayerUniforms | null; /** makeup finish (sumanova-us-115): surface only, never the tone */ finish?: string }) {
   if (nail) return <meshPhysicalMaterial color={color} roughness={0.28} clearcoat={0.6} clearcoatRoughness={0.3} />;
@@ -255,7 +258,12 @@ export function Eyes({ f, ex, ey: eyM, er: erM, lay }: { f: FaceProps; ex: numbe
   // one EyeMat per eye (sumanova-us-116); blinks feed its lid contact shadow
   const mats = useMemo(() => [createEyeMat(), createEyeMat()], []);
   useEffect(() => () => mats.forEach((m) => m.dispose()), [mats]);
-  const seed = useMemo(() => Math.random() * 10, []);
+  // eye motion (sumanova-us-117): gaze, blinks, lid follow, smile squint, pupils
+  const ctl = useMemo(() => new EyeController((Math.random() * 2 ** 31) | 0), []);
+  const lowerG = useRef<(THREE.Group | null)[]>([]);
+  const root = useRef<THREE.Group>(null);
+  const look = useContext(EyeLookCtx);
+  const { camera, size } = useThree();
   const closedEye = (s: number) => e === 'sleeping' || e === 'laughing' || (e === 'winking' && s > 0);
   // Bright, wide-awake eyes by default (lids sit a little higher than the raw catalogue value).
   const open = (e === 'surprised' ? Math.min(p.open, -1.05) : e === 'angry' ? p.open + 0.32 : e === 'sad' || e === 'crying' ? p.open + 0.24 : e === 'tongue' ? p.open + 0.1 : p.open) - 0.14;
@@ -269,25 +277,72 @@ export function Eyes({ f, ex, ey: eyM, er: erM, lay }: { f: FaceProps; ex: numbe
   // a makeup liner style replaces the lash variant's built-in liner / wing (lash strands stay)
   const lashP = linerLash(f.lashes, mk?.liner);
   const kajal = mk?.kajal;
-  useFrame(({ clock }) => {
-    const t = clock.getElapsedTime() + seed;
-    const ph = t % 4.6;
-    const blink = f.animate && ph < 0.16 ? Math.sin((ph / 0.16) * Math.PI) : 0;
-    upper.current.forEach((g, i) => {
-      if (!g || closedEye(i === 0 ? -1 : 1)) return;
-      g.rotation.x = open + (1.35 - open) * blink;
-      mats[i].eye.uLidUpper.value.x = g.rotation.x;
-    });
+  const pupil = 0.27 * (p.pupil ?? 1);
+  // the latest base pose (render values) for the frame loop and the capture-at-rest hook
+  const base = useRef({ open, lower, pupil: 0, closedR: false, closedL: false, eyes: [new THREE.Vector3(), new THREE.Vector3()] });
+  Object.assign(base.current, { open, lower, pupil: e === 'surprised' ? pupil * 0.75 : pupil, closedR: closedEye(-1), closedL: closedEye(1) });
+  const smile = Math.max(exprWeights(e).smile, exprWeights(e).laugh);
+  const tmp = useMemo(() => ({ m: new THREE.Matrix4(), t: new THREE.Vector3(), w: new THREE.Vector3(), a: [0, 0] as [number, number], ctx: { rYaw: 0, rPitch: 0, lYaw: 0, lPitch: 0, mode: 1, smile: 0, closedR: false, closedL: false, small: false, reduced: false, ambient: 1 } as EyeContext }), []);
+  /** lids + EyeMat uniforms from the controller state (null = the base pose: open, straight, no blink) */
+  const apply = (st: EyeState | null) => {
+    const b = base.current;
+    for (let i = 0; i < 2; i++) {
+      const o = st ? (i === 0 ? st.r : st.l) : null;
+      const closed = i === 0 ? b.closedR : b.closedL;
+      const u = mats[i].eye;
+      const g = upper.current[i];
+      let up = closed ? 1.35 : Math.min(1.35, b.open + (o ? o.upper : 0));
+      if (!closed && o) up += (1.35 - up) * o.blink;
+      if (g) g.rotation.x = up;
+      u.uLidUpper.value.x = up;
+      const lo = b.lower + (o ? o.lower : 0);
+      const lg = lowerG.current[i];
+      if (lg) lg.rotation.x = lo;
+      u.uLidLower.value.x = lo;
+      u.uGaze.value.set(o ? o.yaw : 0, o ? o.pitch : 0);
+      u.uPupil.value = b.pupil * (o ? o.pupil : 1);
+    }
+  };
+  useEffect(() => registerEyes(ctl, () => apply(null)), [ctl]); // eslint-disable-line react-hooks/exhaustive-deps
+  useFrame((_, dt) => {
+    // thumbnails / stills (animate=false) and captures: the exact base pose; hidden tab: paused
+    if (!f.animate || ctl.still || avatarStill()) return apply(null);
+    if (typeof document !== 'undefined' && document.hidden) return;
+    const r = root.current;
+    if (!r) return;
+    const b = base.current, c = tmp.ctx;
+    const red = reducedMotion();
+    // the target in head space: pointer (studio) → camera; reduce motion never follows the pointer
+    const dbg = eyeDebug.look;
+    const ptr = !red && dbg !== 'camera' && look?.pointer ? look.pointer : null;
+    tmp.w.copy(ptr ?? camera.position);
+    tmp.m.copy(r.matrixWorld).invert();
+    tmp.t.copy(tmp.w).applyMatrix4(tmp.m);
+    if (dbg === 'none') { c.rYaw = c.rPitch = c.lYaw = c.lPitch = 0; c.mode = 0; }
+    else {
+      aim(b.eyes[0], tmp.t, tmp.a); c.rYaw = tmp.a[0]; c.rPitch = tmp.a[1];
+      aim(b.eyes[1], tmp.t, tmp.a); c.lYaw = tmp.a[0]; c.lPitch = tmp.a[1];
+      c.mode = ptr ? 2 : 1;
+    }
+    // tiny on screen (whole avatar < 80 px tall): blink only
+    r.getWorldPosition(tmp.w);
+    const cam = camera as THREE.PerspectiveCamera;
+    const px = (2.3 * size.height) / (2 * Math.tan(((cam.fov ?? 30) * Math.PI) / 360) * Math.max(0.01, camera.position.distanceTo(tmp.w)));
+    c.small = px < 80;
+    c.reduced = red;
+    c.smile = smile;
+    c.closedR = b.closedR; c.closedL = b.closedL;
+    ctl.setOverride(eyeDebug.gaze || eyeDebug.blink === false ? { yaw: eyeDebug.gaze?.[0], pitch: eyeDebug.gaze?.[1], blink: eyeDebug.blink === false ? 0 : undefined } : null);
+    apply(ctl.step(dt * (eyeDebug.timeScale ?? 1), c));
   });
   const peak = p.peak ?? 0;
   const lowTilt = p.lowTilt ?? 0;
   const fold = p.fold ?? (p.crease > 0 ? 1 : 0);
   const long = p.long ?? 1;
-  const pupil = 0.27 * (p.pupil ?? 1);
   const irisA = Math.min(1.1, p.iris * 1.32);
   const lidEdge = mix(skin, '#6a3a2c', 0.3);
   return (
-    <>
+    <group ref={root}>
       {(p.deep ?? 0) > 0 && <DeepSet h={h} ex={ex} ey={ey} er={er} amount={p.deep!} />}
       {[-1, 1].map((s, i) => {
         // per-side height / size (asymmetry slider); equal to the mean values when it's off
@@ -295,6 +350,7 @@ export function Eyes({ f, ex, ey: eyM, er: erM, lay }: { f: FaceProps; ex: numbe
         // sits a little deeper than before (us-116) so the larger eyeball protrudes as much as the old one did
         const z = surfaceZ(h, s * ex, ey) - er * 0.56;
         const closed = closedEye(s);
+        base.current.eyes[i].set(s * ex, ey, z);
         const u = mats[i].eye;
         u.uSide.value = s;
         u.uIrisCol.value.set(f.colors.eyes);
@@ -320,7 +376,7 @@ export function Eyes({ f, ex, ey: eyM, er: erM, lay }: { f: FaceProps; ex: numbe
                   </mesh>
                   {/* lower lid (slanted per shape) with a soft lash-line edge */}
                   <group rotation={[0, 0, s * lowTilt * 0.4]}>
-                    <group rotation={[lower, 0, 0]}>
+                    <group ref={(g) => (lowerG.current[i] = g)} rotation={[lower, 0, 0]}>
                       <mesh>
                         <sphereGeometry args={[er * 1.06, 32, 12, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2]} />
                         <SkinMat color={skin} />
@@ -374,7 +430,7 @@ export function Eyes({ f, ex, ey: eyM, er: erM, lay }: { f: FaceProps; ex: numbe
           </group>
         );
       })}
-    </>
+    </group>
   );
 }
 

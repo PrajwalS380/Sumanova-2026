@@ -1,3 +1,4 @@
+import { eyesStill } from './eyeMotion';
 /**
  * Stylised secondary motion for hair (sumanova-us-108) — pure TypeScript, no allocations per step.
  *
@@ -267,17 +268,25 @@ export function registerHairMotion(u: { value: number }) {
 }
 /** true while a still capture is being rendered (profile pictures, body images) */
 export const hairStill = () => still > 0;
-/** render `f` with every hair at rest (no swing caught mid-motion), then restore */
-export async function withHairAtRest<T>(f: () => Promise<T> | T): Promise<T> {
+/** true while a still capture is being rendered — hair AND eyes (sumanova-us-117) */
+export const avatarStill = hairStill;
+/**
+ * Render `f` with the whole avatar at rest: every hair still (no swing caught mid-motion) and every eye open,
+ * straight, never mid-blink (sumanova-us-117), then restore. `withHairAtRest` is the older name.
+ */
+export async function withAvatarAtRest<T>(f: () => Promise<T> | T): Promise<T> {
   still++;
   const saved = [...live].map((u) => [u, u.value] as const);
   for (const u of live) u.value = 0;
+  const eyes = eyesStill();
   try {
     return await f();
   } finally {
     still--;
+    eyes();
     if (!still) for (const [u, v] of saved) u.value = v;
   }
 }
+export const withHairAtRest = withAvatarAtRest;
 /** the master motion value of every live hair (tests / harness) */
 export const liveHairMotion = () => [...live].map((u) => u.value);
