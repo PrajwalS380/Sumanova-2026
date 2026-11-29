@@ -43,7 +43,7 @@ export function headJob(look: Look, h: ReturnType<typeof headFromParams>, facele
 export function lookJobs(look: Look, only?: 'head', faceless = false): Job[] {
   const o = outfit(look);
   const jobs: Job[] = [];
-  const h = headFromParams(variant(look, 'head')!.p, look.tune, variant(look, 'body')?.p.fem ?? 0, look.dimples);
+  const h = headFromParams(variant(look, 'head')!.p, look.tune, variant(look, 'body')?.p.fem ?? 0, look.dimples, look.eyeLid?.underEye);
   jobs.push(headJob(look, h, faceless));
   if (look.pick.hair != null) {
     jobs.push({ k: 'hair', h, p: tuneHair(variant(look, 'hair')!.p, look.hair), seed: look.pick.hair, hatOn: !!o.hat });

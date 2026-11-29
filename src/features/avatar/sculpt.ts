@@ -36,6 +36,8 @@ export interface HeadShape {
   /** body femininity the structure was blended for, 0 … 1 (softer, broader lobes) */ fem?: number;
   /** cheek dimples (sumanova-us-114): which side(s) (1 left, 2 right, 3 both), size 0…1, depth 0…1, height −1…1 */
   dimple?: [number, number, number, number];
+  /** under-eye volume (sumanova-us-120): kind 1 soft, 2 puffy, 3 bags (+ tear-trough groove); amount 0 … 1 */
+  underEye?: [number, number];
 }
 
 export function headShape(c: AvatarConfig): HeadShape {
@@ -210,7 +212,7 @@ function reliefOf(h: HeadShape): Relief | null {
 
 function buildRelief(h: HeadShape): Relief | null {
   // heads without bone-structure params (legacy v1 HeadShape) keep the plain analytic surface
-  if (h.cheekbone == null && h.browRidge == null && h.jawAngle == null && !h.dimple) return null;
+  if (h.cheekbone == null && h.browRidge == null && h.jawAngle == null && !h.dimple && !h.underEye) return null;
   const v = (k: number | undefined, lo = 0, hi = 1) => Math.min(hi, Math.max(lo, k ?? 0));
   const brow = v(h.browRidge), cb = v(h.cheekbone), ch = v(h.cheekHeight, -1, 1), tmp = v(h.temple), uc = v(h.underCheek);
   const jaw = v(h.jawAngle), cp = v(h.chinPad), cw = v(h.chinWidth, -1, 1), cleft = v(h.chinCleft), fold = v(h.smileFold), fem = v(h.fem);
@@ -265,6 +267,17 @@ function buildRelief(h: HeadShape): Relief | null {
       if (!((s > 0 && side & 1) || (s < 0 && side & 2))) continue;
       const r = 0.011 + 0.011 * size;
       blob(s * 0.15 * sx, A.mouthY + 0.008 + 0.028 * height, r, r * 1.15, -(0.0015 + 0.0025 * depth));
+    }
+  }
+
+  // under-eyes (sumanova-us-120): a soft fullness right under the lower lid; bags add a gentle tear-trough groove
+  if (h.underEye) {
+    const [kind, amt] = h.underEye;
+    const k = 0.4 + 0.6 * amt;
+    for (const s of [-1, 1]) {
+      const cx = s * (A.ex + 0.004 * sx), cy = A.ey - A.er * 1.22;
+      blob(cx, cy, A.er * 1.05, A.er * 0.34, (kind === 1 ? 0.0022 : kind === 2 ? 0.0042 : 0.0036) * k, 0.02, 0.14);
+      if (kind === 3) blob(s * (A.ex - 0.012 * sx), cy - A.er * 0.42, A.er * 0.8, A.er * 0.16, -0.0022 * k, 0.02, 0.14);
     }
   }
 

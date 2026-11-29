@@ -1,5 +1,5 @@
 import { useSculpt } from '../sculpt3d/async';
-import { useContext, useEffect, useMemo, useRef, type ReactNode } from 'react';
+import { useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import { mix, shellGeometry, smooth, softDot, surfaceShape, surfaceTube, surfaceZ, wobble, type HeadShape } from '../sculpt';
@@ -23,7 +23,10 @@ import { EyeLookCtx, eyeDebug, reducedMotion } from './eyeLook';
 import { avatarStill } from './hairMotion';
 import { applyBrowMove, browCurve, browDebug, buildBrowGeometry, createBrowMat, registerBrows, type BrowCurve } from './brows';
 import { browPose, type BrowMove, type BrowStyle } from '../look/brow';
-import { TUNE_BROW } from '../look/config';
+import { resolveLid, type EyeLid } from '../look/lid';
+import { foldSkinGeometry, foldSpec, lidAngles, lidMargin, lidOpenOffset, lowerLidGeometry, upperLidGeometry } from './lids';
+import { createLashMat, lashLod, lowerLashGeometry, tuneLashes, upperLashGeometry } from './lashes';
+import { TUNE_BROW, TUNE_LID } from '../look/config';
 
 export function SkinMat({ color, nail = false, layers = null, finish }: { color: string; /** glossier, for fingernails */ nail?: boolean; /** skin marks (sumanova-us-113); null = the plain material */ layers?: SkinLayerUniforms | null; /** makeup finish (sumanova-us-115): surface only, never the tone */ finish?: string }) {
   if (nail) return <meshPhysicalMaterial color={color} roughness={0.28} clearcoat={0.6} clearcoatRoughness={0.3} />;
@@ -103,7 +106,9 @@ export interface FaceProps {
   mouth: MouthP;
   ears: EarP;
   beard: BeardP | null;
-  colors: { eyes: string; brows: string; beard: string; lips: string | null; shadow: string | null; blush: string | null; liner: string | null };
+  colors: { eyes: string; brows: string; beard: string; lips: string | null; shadow: string | null; blush: string | null; liner: string | null; /** lash colour (us-120); null = the liner rule */ lashes?: string | null };
+  /** lid type + under-eye (sumanova-us-120) */
+  eyeLid?: EyeLid;
   /** skin undertone from the picker (sumanova-us-113): derived lip / nail tones follow it */
   under?: Undertone;
   /** skin details (sumanova-us-113) */
@@ -273,12 +278,14 @@ export function Eyes({ f, ex, ey: eyM, er: erM, lay, ctl: ctlIn }: { f: FaceProp
   // eye motion (sumanova-us-117): gaze, blinks, lid follow, smile squint, pupils
   const ctl = useMemo(() => ctlIn ?? new EyeController((Math.random() * 2 ** 31) | 0), []); // eslint-disable-line react-hooks/exhaustive-deps
   const lowerG = useRef<(THREE.Group | null)[]>([]);
+  const lodRef = useRef(false);
+  const lodTick = useRef(0);
   const root = useRef<THREE.Group>(null);
   const look = useContext(EyeLookCtx);
   const { camera, size } = useThree();
   const closedEye = (s: number) => e === 'sleeping' || e === 'laughing' || (e === 'winking' && s > 0);
   // Bright, wide-awake eyes by default (lids sit a little higher than the raw catalogue value).
-  const open = (e === 'surprised' ? Math.min(p.open, -1.05) : e === 'angry' ? p.open + 0.32 : e === 'sad' || e === 'crying' ? p.open + 0.24 : e === 'tongue' ? p.open + 0.1 : p.open) - 0.14;
+  const open = (e === 'surprised' ? Math.min(p.open, -1.05) : e === 'angry' ? p.open + 0.32 : e === 'sad' || e === 'crying' ? p.open + 0.24 : e === 'tongue' ? p.open + 0.1 : p.open) - 0.14 + lidOpenOffset(f.tune);
   const lower = e === 'happy' || e === 'blushing' || e === 'tongue' ? p.lower - 0.5 : e === 'angry' ? p.lower - 0.45 : p.lower;
   // makeup (sumanova-us-115): the lid takes the eyeshadow style's lid colour, so lid and skin read as one
   const mk = f.makeup, es = mk?.eyeshadow;
@@ -303,11 +310,10 @@ export function Eyes({ f, ex, ey: eyM, er: erM, lay, ctl: ctlIn }: { f: FaceProp
       const closed = i === 0 ? b.closedR : b.closedL;
       const u = mats[i].eye;
       const g = upper.current[i];
-      let up = closed ? 1.35 : Math.min(1.35, b.open + (o ? o.upper : 0));
-      if (!closed && o) up += (1.35 - up) * o.blink;
+      // one source for the mobile lid rotation AND the EyeMat contact shadow (us-120 lidAngles)
+      const { upper: up, lower: lo } = lidAngles({ open: b.open, lower: b.lower, closed }, o);
       if (g) g.rotation.x = up;
       u.uLidUpper.value.x = up;
-      const lo = b.lower + (o ? o.lower : 0);
       const lg = lowerG.current[i];
       if (lg) lg.rotation.x = lo;
       u.uLidLower.value.x = lo;
@@ -341,6 +347,11 @@ export function Eyes({ f, ex, ey: eyM, er: erM, lay, ctl: ctlIn }: { f: FaceProp
     const cam = camera as THREE.PerspectiveCamera;
     const px = (2.3 * size.height) / (2 * Math.tan(((cam.fov ?? 30) * Math.PI) / 360) * Math.max(0.01, camera.position.distanceTo(tmp.w)));
     c.small = px < 80;
+    // lash LOD (us-120): a simplified strip per lid when the eyes are small on screen (checked a few times a second)
+    if (++lodTick.current % 15 === 0) {
+      const want = lashLod((2 * ex * px) / 2.3);
+      if (want !== lodRef.current) { lodRef.current = want; setLod(want); }
+    }
     c.reduced = red;
     c.smile = smile;
     c.closedR = b.closedR; c.closedL = b.closedL;
@@ -349,13 +360,46 @@ export function Eyes({ f, ex, ey: eyM, er: erM, lay, ctl: ctlIn }: { f: FaceProp
   });
   const peak = p.peak ?? 0;
   const lowTilt = p.lowTilt ?? 0;
-  const fold = p.fold ?? (p.crease > 0 ? 1 : 0);
   const long = p.long ?? 1;
   const irisA = Math.min(1.1, p.iris * 1.32);
   const lidEdge = mix(skin, '#6a3a2c', 0.3);
+  // lids + lashes (sumanova-us-120): built lid surfaces with a thick margin, the fold by lid type, soft lash cards
+  const lidType = resolveLid(p, f.eyeLid);
+  const fspec = foldSpec(lidType, erM, open, f.tune);
+  const margin = lidMargin(erM, f.tune);
+  const lidTuneKey = TUNE_LID.map((k) => f.tune?.[k] ?? 0).join(',');
+  const lashT = useMemo(() => (lashP ? tuneLashes(lashP, f.tune) : null), [lashP, lidTuneKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  const lashCol = f.colors.lashes ?? liner;
+  // lash LOD: stills (frameloop never) never measure in useFrame, so the first value comes from the camera now
+  const [lod, setLod] = useState(() => {
+    const cam = camera as THREE.PerspectiveCamera;
+    const dist = Math.max(0.05, camera.position.distanceTo(new THREE.Vector3(0, 2.1, 0)));
+    return lashLod((2 * ex * size.height) / (2 * Math.tan(((cam.fov ?? 30) * Math.PI) / 360) * dist));
+  });
+  lodRef.current = lod;
+  const lashMat = useMemo(() => createLashMat(), []);
+  useEffect(() => () => lashMat.dispose(), [lashMat]);
+  const linerCol = kajal?.upper ? mix(liner, kajal.color, kajal.upper) : liner;
+  const edgeCol = kajal?.lower ? mix(lidEdge, kajal.color, Math.min(1, 0.4 + kajal.lower)) : lidEdge;
+  const lidGeo = useMemo(() => [-1, 1].map((s) => {
+    const er = lay ? lay.eyeR(s) : erM, ey = lay ? lay.eyeY(s) : eyM;
+    // head-local rest frames (lid makeup stays continuous with the skin; us-115)
+    const eye = new THREE.Matrix4().compose(new THREE.Vector3(s * ex, ey, surfaceZ(h, s * ex, ey) - er * 0.56), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, s * 0.2, s * -(p.tilt + (lay?.eyeTilt ?? 0)))), new THREE.Vector3(1.06 * (p.long ?? 1), p.squash * 0.9, 1));
+    const upRest = eye.clone().multiply(new THREE.Matrix4().makeRotationZ(s * (p.peak ?? 0) * 0.22)).multiply(new THREE.Matrix4().makeRotationX(open));
+    const loRest = eye.clone().multiply(new THREE.Matrix4().makeRotationZ(s * (p.lowTilt ?? 0) * 0.4)).multiply(new THREE.Matrix4().makeRotationX(lower));
+    return {
+      upper: upperLidGeometry(er, margin, lidType === 'monolid' || lidType === 'epicanthic', upRest),
+      lower: lowerLidGeometry(er, margin, loRest),
+      fold: foldSkinGeometry(foldSpec(lidType, er, open, f.tune), s, eye),
+      upperLash: upperLashGeometry({ er, s, p: lashT, lash: lashCol, liner: linerCol, linerW: Math.max(0.2, lashP?.liner ?? 0.2) + (kajal?.upper ?? 0) * 0.5, wing: true, double: mk?.liner?.style === 'double', lod, margin }),
+      lowerLash: lowerLashGeometry({ er, s, p: lashT, lash: lashCol, edge: edgeCol, edgeW: 0.0032 + (kajal?.lower ?? 0) * 0.0035, lod, margin }),
+    };
+  }), [h, ex, eyM, erM, lay, p, open, lower, margin, lidType, lidTuneKey, lashT, lashCol, linerCol, edgeCol, kajal?.upper, kajal?.lower, mk?.liner?.style, lod]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => () => lidGeo.forEach((g) => [g.upper, g.lower, g.fold, g.upperLash, g.lowerLash].forEach((x) => x?.dispose())), [lidGeo]);
+  const deepAmt = lidType === 'deepset' ? Math.max(p.deep ?? 0, 0.6) : p.deep ?? 0;
   return (
     <group ref={root}>
-      {(p.deep ?? 0) > 0 && <DeepSet h={h} ex={ex} ey={ey} er={er} amount={p.deep!} />}
+      {deepAmt > 0 && <DeepSet h={h} ex={ex} ey={ey} er={er} amount={deepAmt} />}
       {[-1, 1].map((s, i) => {
         // per-side height / size (asymmetry slider); equal to the mean values when it's off
         const ey = lay ? lay.eyeY(s) : eyM, er = lay ? lay.eyeR(s) : erM;
@@ -394,56 +438,37 @@ export function Eyes({ f, ex, ey: eyM, er: erM, lay, ctl: ctlIn }: { f: FaceProp
                   <mesh material={mats[i]} name="eyeball">
                     <sphereGeometry args={[er, 48, 32]} />
                   </mesh>
-                  {/* lower lid (slanted per shape) with a soft lash-line edge */}
+                  {/* lower lid (slanted per shape): cap + thick margin; its lash cards + lash-line edge ride on it (us-120) */}
                   <group rotation={[0, 0, s * lowTilt * 0.4]}>
                     <group ref={(g) => (lowerG.current[i] = g)} rotation={[lower, 0, 0]}>
-                      <mesh>
-                        <sphereGeometry args={[er * 1.06, 32, 12, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2]} />
+                      <mesh geometry={lidGeo[i].lower}>
                         <SkinMat color={skin} />
                       </mesh>
-                      <mesh rotation={[Math.PI / 2, 0, 0]}>
-                        <torusGeometry args={[er * 1.062, 0.0032 + (kajal?.lower ?? 0) * 0.0035, 6, 32, Math.PI]} />
-                        <meshStandardMaterial color={kajal?.lower ? mix(lidEdge, kajal.color, Math.min(1, 0.4 + kajal.lower)) : lidEdge} roughness={0.7} transparent opacity={kajal?.lower ? 0.92 : 0.7} />
-                      </mesh>
+                      <mesh geometry={lidGeo[i].lowerLash} material={lashMat} />
                     </group>
-                    {f.lashes && f.lashes.bottom > 0 && <LowerLashes er={er} s={s} p={f.lashes} color={liner} lower={lower} />}
                   </group>
                 </>
               )}
-              {/* upper lid: the edge peaks toward the inner / outer corner per shape */}
+              {/* mobile upper lid: the edge peaks toward the inner / outer corner per shape; lashes + liner ride on it */}
               <group rotation={[0, 0, s * peak * 0.22]}>
                 <group ref={(g) => (upper.current[i] = g)} rotation={[closed ? 1.35 : open, 0, 0]}>
-                  <mesh>
-                    <sphereGeometry args={[er * 1.07, 32, 12, 0, Math.PI * 2, 0, Math.PI / 2]} />
+                  <mesh geometry={lidGeo[i].upper}>
                     <SkinMat color={lid} />
                   </mesh>
-                  {!closed && (
-                    <mesh rotation={[Math.PI / 2, 0, 0]}>
-                      <torusGeometry args={[er * 1.075, 0.0062 + (lashP?.liner ?? 0.2) * 0.006 + (kajal?.upper ?? 0) * 0.003, 8, 32, Math.PI]} />
-                      <meshStandardMaterial color={kajal?.upper ? mix(liner, kajal.color, kajal.upper) : liner} roughness={0.6} />
-                    </mesh>
-                  )}
-                  {!closed && lashP && <UpperLashes er={er} s={s} p={lashP} color={liner} double={mk?.liner?.style === 'double'} />}
+                  {!closed && <mesh geometry={lidGeo[i].upperLash} material={lashMat} />}
                 </group>
               </group>
-              {/* lid fold: a crease line, or a hooded skin overhang; monolids have neither */}
-              {!closed && fold === 1 && (
-                <mesh position={[0, er * 0.12, 0]} rotation={[open - 0.45, 0, s * peak * 0.15]}>
-                  <torusGeometry args={[er * 1.16, 0.0028, 4, 24, Math.PI]} />
-                  <meshStandardMaterial color={mix(skin, '#5a3020', 0.35)} transparent opacity={0.55} />
+              {/* the fold above the mobile lid, by lid type (double / hooded / deep-set ledge, epicanthic inner fold) */}
+              {!closed && lidGeo[i].fold && (
+                <mesh geometry={lidGeo[i].fold}>
+                  <SkinMat color={skin} />
                 </mesh>
               )}
-              {!closed && fold === 2 && (
-                <group rotation={[open - 0.55, 0, s * peak * 0.15]}>
-                  <mesh position={[0, er * 0.06, 0]}>
-                    <sphereGeometry args={[er * 1.13, 32, 10, Math.PI * 0.08, Math.PI * 0.84, 0, Math.PI * 0.42]} />
-                    <SkinMat color={skin} />
-                  </mesh>
-                  <mesh position={[0, er * 0.06, 0]} rotation={[Math.PI / 2 - Math.PI * 0.42 + Math.PI / 2, 0, 0]}>
-                    <torusGeometry args={[er * 1.13 * Math.sin(Math.PI * 0.42), 0.0026, 4, 24, Math.PI]} />
-                    <meshStandardMaterial color={mix(skin, '#5a3020', 0.4)} transparent opacity={0.5} />
-                  </mesh>
-                </group>
+              {!closed && fspec.crease && (
+                <mesh position={[0, er * 0.12, 0]} rotation={[fspec.crease.rotX, 0, s * peak * 0.15]}>
+                  <torusGeometry args={[fspec.crease.radius, fspec.crease.width, 4, 24, Math.PI]} />
+                  <meshStandardMaterial color={mix(skin, '#5a3020', 0.4)} transparent opacity={fspec.crease.opacity * 0.85} />
+                </mesh>
               )}
             </group>
             {closed && <ClosedEye h={h} s={s} ex={ex} ey={ey} er={er} happy={e === 'laughing' || e === 'winking'} color={liner} />}
@@ -479,110 +504,6 @@ function DeepSet({ h, ex, ey, er, amount }: { h: HeadShape; ex: number; ey: numb
   );
 }
 
-/** small stable hash for per-lash variation */
-const lashHash = (i: number) => {
-  const x = Math.sin(i * 127.1 + 311.7) * 43758.5453;
-  return x - Math.floor(x);
-};
-
-function UpperLashes({ er, s, p, color, double = false }: { er: number; s: number; p: LashP; color: string; /** a second, parallel wing (makeup liner 'double') */ double?: boolean }) {
-  const geo = useMemo(() => {
-    const n = Math.round(9 + p.density * 13);
-    const curl = p.curl ?? 0.5, outer = p.outer ?? 0.3, clump = p.clump ?? 0, wisp = p.wisp ?? 0, thick = p.thick ?? 1;
-    const parts: THREE.BufferGeometry[] = [];
-    const R = er * 1.075;
-    const up = new THREE.Vector3(0, 1, 0);
-    for (let i = 0; i < n; i++) {
-      const t = (i + 0.5) / n; // across the lid, 0 inner … 1 outer
-      const a = Math.PI * (0.13 + 0.74 * (s > 0 ? t : 1 - t));
-      const base = new THREE.Vector3(Math.cos(a) * R, 0, Math.sin(a) * R);
-      const outward = base.clone().normalize();
-      // length profile: even arc (doll) ↔ rising toward the outer corner (fox)
-      const even = 0.5 + 0.5 * Math.sin(Math.PI * (0.15 + 0.85 * t));
-      const fox = 0.3 + 0.8 * Math.pow(t, 1.4);
-      let len = er * (0.26 + p.len * 0.6) * ((1 - outer) * even + outer * fox);
-      len *= 1 - wisp * 0.45 * lashHash(i) + wisp * 0.15;
-      // lashes fan toward their own corner
-      const side = new THREE.Vector3(s * (t - 0.45) * 0.55, 0, 0);
-      const dir = outward.clone().multiplyScalar(0.62).add(side).add(up.clone().multiplyScalar(0.55)).normalize();
-      let tip = base.clone().addScaledVector(dir, len);
-      // curl: the tip turns up and back toward the brow
-      tip.y += len * curl * 0.35;
-      tip.addScaledVector(outward, -len * curl * 0.18);
-      // clumps: tips gather in threes
-      if (clump > 0) {
-        const c = Math.floor(i / 3) * 3 + 1;
-        const tc = (Math.min(c, n - 1) + 0.5) / n;
-        const ac = Math.PI * (0.13 + 0.74 * (s > 0 ? tc : 1 - tc));
-        const cBase = new THREE.Vector3(Math.cos(ac) * R, 0, Math.sin(ac) * R);
-        const cTip = cBase.clone().addScaledVector(dir, len * 1.08);
-        cTip.y += len * curl * 0.35;
-        tip = tip.lerp(cTip, clump * 0.7);
-      }
-      const mid = base.clone().lerp(tip, 0.45).addScaledVector(outward, len * 0.12).add(new THREE.Vector3(0, -len * 0.05 * (1 - curl), 0));
-      const r0 = 0.0015 * thick * (0.75 + 0.5 * Math.sin(Math.PI * t));
-      parts.push(taperTube([base, mid, tip], { radius: (k) => r0 * Math.pow(1 - k, 0.7) + 0.0002, radial: 4, segments: 7 }));
-    }
-    if (p.wing > 0) {
-      const a = s > 0 ? Math.PI * 0.1 : Math.PI * 0.9;
-      const base = new THREE.Vector3(Math.cos(a) * R, 0, Math.sin(a) * R);
-      const tip = base.clone().add(new THREE.Vector3(s * er * p.wing * 0.9, er * p.wing * p.wingUp, -er * 0.15));
-      parts.push(taperTube([base, base.clone().lerp(tip, 0.5), tip], { radius: (k) => (0.005 + p.liner * 0.003) * (1 - k * 0.9), flat: 0.5, radial: 5, segments: 6 }));
-      if (double) {
-        const lift = new THREE.Vector3(0, er * 0.22, -er * 0.02);
-        const b2 = base.clone().lerp(tip, 0.2).add(lift), t2 = tip.clone().add(lift).add(new THREE.Vector3(s * er * 0.12, er * 0.08, 0));
-        parts.push(taperTube([b2, b2.clone().lerp(t2, 0.5), t2], { radius: (k) => (0.0035 + p.liner * 0.002) * (1 - k * 0.9), flat: 0.5, radial: 5, segments: 6 }));
-      }
-    }
-    return mergeGeo(parts);
-  }, [er, s, p, double]);
-  return (
-    <mesh geometry={geo}>
-      <meshStandardMaterial color={color} roughness={0.55} />
-    </mesh>
-  );
-}
-
-function LowerLashes({ er, s, p, color, lower }: { er: number; s: number; p: LashP; color: string; lower: number }) {
-  const geo = useMemo(() => {
-    const parts: THREE.BufferGeometry[] = [];
-    const R = er * 1.06;
-    const n = Math.round(5 + p.bottom * 7);
-    const outer = p.outer ?? 0.3;
-    for (let i = 0; i < n; i++) {
-      const t = (i + 0.5) / n;
-      const a = Math.PI * (0.25 + 0.55 * (s > 0 ? t : 1 - t));
-      const base = new THREE.Vector3(Math.cos(a) * R, 0, Math.sin(a) * R);
-      const l = p.bottom * (0.6 + 0.6 * ((1 - outer) * Math.sin(Math.PI * t) + outer * t)) * (0.85 + 0.3 * lashHash(i + 50));
-      const tip = base.clone().addScaledVector(base.clone().normalize(), er * 0.12 * l).add(new THREE.Vector3(s * (t - 0.4) * er * 0.06, -er * 0.17 * l, 0));
-      parts.push(taperTube([base, tip], { radius: (k) => 0.0016 * (p.thick ?? 1) * (1 - k * 0.85), radial: 4, segments: 3 }));
-    }
-    return mergeGeo(parts);
-  }, [er, s, p]);
-  return (
-    <mesh geometry={geo} rotation={[lower, 0, 0]}>
-      <meshStandardMaterial color={color} roughness={0.55} />
-    </mesh>
-  );
-}
-
-function mergeGeo(parts: THREE.BufferGeometry[]) {
-  const pos: number[] = [], idx: number[] = [];
-  let off = 0;
-  for (const g of parts) {
-    const pp = g.getAttribute('position');
-    for (let i = 0; i < pp.count; i++) pos.push(pp.getX(i), pp.getY(i), pp.getZ(i));
-    const gi = g.getIndex()!;
-    for (let i = 0; i < gi.count; i++) idx.push(gi.getX(i) + off);
-    off += pp.count;
-    g.dispose();
-  }
-  const out = new THREE.BufferGeometry();
-  out.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  out.setIndex(idx);
-  out.computeVertexNormals();
-  return out;
-}
 
 function ClosedEye({ h, s, ex, ey, er, happy, color }: { h: HeadShape; s: number; ex: number; ey: number; er: number; happy: boolean; color: string }) {
   const geo = useMemo(() => {

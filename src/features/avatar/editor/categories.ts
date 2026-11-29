@@ -20,9 +20,9 @@ export interface Category {
   /** grid of colours instead of variants */
   swatches?: { key: ColorKey | 'skin'; palette: string[]; allowNone?: boolean };
   /** face sliders (sumanova-us-112); grouped, collapsible; 'Asymmetry' hides behind a toggle */
-  sliders?: { key: TuneKey; label: string; group?: 'Shape' | 'Structure' | 'Placement' | 'Asymmetry' | 'Thickness' }[];
+  sliders?: { key: TuneKey; label: string; group?: 'Shape' | 'Structure' | 'Placement' | 'Asymmetry' | 'Thickness' | 'Lids' | 'Under-eyes' | 'Lashes' }[];
   thumb: ThumbFrame;
-  stage: 'full' | 'head' | 'upper' | 'feet';
+  stage: 'full' | 'head' | 'upper' | 'feet' | 'eyes';
   special?: 'expression' | 'pose' | 'skin' | 'skinDetails' | 'age' | 'makeup';
 }
 
@@ -61,8 +61,12 @@ export const CATEGORIES: Category[] = [
   { id: 'eyes', mode: 'face', label: 'Eyes', icon: Eye, slot: 'eyes', color: { key: 'eyes', palette: [...EYE_NATURAL, ...EYE_FUN] }, sliders: [
     { key: 'eyeSize', label: 'Eye size' }, { key: 'eyeGap', label: 'Eye spacing' }, { key: 'eyeHeight', label: 'Eye height' }, { key: 'eyeTilt', label: 'Eye tilt' },
     { key: 'eyeSizeAsym', label: 'Eye size balance', group: 'Asymmetry' }, { key: 'eyeHeightAsym', label: 'Eye height balance', group: 'Asymmetry' },
+    { key: 'lidCrease', label: 'Crease height', group: 'Lids' }, { key: 'lidHood', label: 'Hood', group: 'Lids' }, { key: 'lidThick', label: 'Lid thickness', group: 'Lids' }, { key: 'lidOpen', label: 'Openness', group: 'Lids' },
+    { key: 'underEyeAmount', label: 'Under-eye amount', group: 'Under-eyes' },
   ], thumb: 'face', stage: 'head' },
-  { id: 'lashes', mode: 'face', label: 'Lashes', icon: Sparkles, slot: 'lashes', color: { key: 'liner', palette: ['#1a1110', '#3a2620', '#5a3a2a', '#1f3f8a', '#4a2a6e', '#2f5d3a', '#7a1424'], allowNone: true, label: 'Liner' }, thumb: 'eyes', stage: 'head' },
+  { id: 'lashes', mode: 'face', label: 'Lashes', icon: Sparkles, slot: 'lashes', color: { key: 'lashes', palette: ['#1a1110', '#3a2620', '#5a3a2a', '#8a6a4a', '#d8c08a', '#1f3f8a', '#4a2a6e', '#7a1424'], allowNone: true, label: 'Lash colour' }, color2: { key: 'liner', palette: ['#1a1110', '#3a2620', '#5a3a2a', '#1f3f8a', '#4a2a6e', '#2f5d3a', '#7a1424'], allowNone: true, label: 'Liner' }, sliders: [
+    { key: 'lashLength', label: 'Length', group: 'Lashes' }, { key: 'lashCurl', label: 'Curl', group: 'Lashes' }, { key: 'lashVolume', label: 'Volume', group: 'Lashes' }, { key: 'lashMascara', label: 'Mascara', group: 'Lashes' },
+  ], thumb: 'eyes', stage: 'eyes' },
   { id: 'brows', mode: 'face', label: 'Brows', icon: Wind, slot: 'brows', color: { key: 'brows', palette: BROWS }, sliders: [
     { key: 'browHeight', label: 'Height', group: 'Shape' }, { key: 'browGap', label: 'Gap', group: 'Shape' }, { key: 'browArch', label: 'Arch', group: 'Shape' },
     { key: 'browArchPos', label: 'Arch position', group: 'Shape' }, { key: 'browAngle', label: 'Angle', group: 'Shape' }, { key: 'browTail', label: 'Tail', group: 'Shape' },

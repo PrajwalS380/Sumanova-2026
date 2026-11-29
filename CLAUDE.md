@@ -269,6 +269,19 @@ not a saved Expression: older builds would turn an unknown expression into "happ
 …)`). Geometry memo excludes the expression (`browBuilds()` test). Jewelry brow piercings follow `browYAt(curve)`.
 Studio: Brows sliders (Shape / Thickness) + `editor/BrowStylePanel.tsx`. Selfie: `browSliders` + `browFamily`.
 Harness `&browstyle`/`&browstyles`, `&bc=<hex>`, `&browmo=<json>`.
+Lids & lashes (us-120): `look/lid.ts` (`look.eyeLid` optional: type auto/double/hooded/monolid/deepset/epicanthic —
+'auto' = `resolveLid(EyeP)` from fold/deep; underEye auto/flat/soft/puffy/bags). Tune keys `TUNE_LID` (lidCrease,
+lidHood, lidThick, lidOpen, lashLength, lashCurl, lashVolume, lashMascara (+ half = 0…1), underEyeAmount); colour key
+`lashes` (null = liner rule). `render/lids.ts`: mobile upper lid = cap + thick rounded margin, lower lid = cap + thin
+margin, `foldSpec` / `foldSkinGeometry` (double ledge + groove, hooded overhang, deep-set, epicanthic inner-corner fold,
+monolid none), `lidCreaseCurve` (us-115 crease placement), `restHead` attribute on every lid vertex, `lidAngles` = the
+ONE source for lid rotation and EyeMat uLidUpper/Lower. `render/lashes.ts`: alpha-tested lash CARDS (procedural fibre
+mask, alphaToCoverage, vertex colours) + liner / wing / lower edge in the same mesh (one per lid), `tuneLashes`
+(mascara: longer, thicker, clumpier, darker), `lashCounts`, LOD strip below `LASH_LOD_PX` 80 px eye-to-eye. Under-eyes =
+free `faceRelief` lobes (`HeadShape.underEye`, headFromParams 5th arg) → SCULPT_VERSION 113. Studio: Eyes → Lids /
+Under-eyes sliders + `editor/EyeLidPanel.tsx`; Lashes → Length/Curl/Volume/Mascara + Lash colour / Liner rails, stage
+'eyes'. Harness `&eyelid`/`&eyelids`, `&lc=<hex>`. Lid + lash meshes: 4–5 per eye (was 7–8); the ≤ 4 per FACE target
+needs a shader-driven lid rig (not done).
 
 ## Sandbox limits (this cloud environment)
 Outbound network to supabase.co / vercel.app is blocked from the shell; use Supabase MCP (`execute_sql`) and Vercel

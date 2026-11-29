@@ -42,7 +42,7 @@ export function eyeMetrics(look: Look, h: HeadShape) {
 export const Figure = memo(function Figure({ look, animate = true, poseOverride, mirror = false, only, faceless = false, bare = false }: { look: Look; animate?: boolean; poseOverride?: Pose; mirror?: boolean; only?: 'head'; faceless?: boolean; /** anatomy review: no clothes */ bare?: boolean }) {
   const pose = poseOverride ?? look.pose;
   const body = variant(look, 'body')!.p;
-  const h = useMemo(() => headFromParams(variant(look, 'head')!.p, look.tune, variant(look, 'body')?.p.fem ?? 0, look.dimples), [look]);
+  const h = useMemo(() => headFromParams(variant(look, 'head')!.p, look.tune, variant(look, 'body')?.p.fem ?? 0, look.dimples, look.eyeLid?.underEye), [look]);
   const o = outfit(look, bare);
   const em = eyeMetrics(look, h);
 
@@ -58,7 +58,7 @@ export const Figure = memo(function Figure({ look, animate = true, poseOverride,
         mouth={variant(look, 'mouth')!.p}
         ears={variant(look, 'ears')!.p}
         beard={variant(look, 'beard')?.p ?? null}
-        colors={{ eyes: look.color.eyes ?? '#4e2f1f', brows: look.color.brows ?? '#2f1d14', beard: look.color.beard ?? look.color.hair ?? '#2f1d14', lips: look.color.lips ?? null, shadow: look.color.shadow ?? null, blush: look.color.blush ?? null, liner: look.color.liner ?? null }}
+        colors={{ lashes: look.color.lashes ?? null, eyes: look.color.eyes ?? '#4e2f1f', brows: look.color.brows ?? '#2f1d14', beard: look.color.beard ?? look.color.hair ?? '#2f1d14', lips: look.color.lips ?? null, shadow: look.color.shadow ?? null, blush: look.color.blush ?? null, liner: look.color.liner ?? null }}
         tune={look.tune}
         marks={look.skinMarks}
         lines={look.lines}
@@ -66,6 +66,7 @@ export const Figure = memo(function Figure({ look, animate = true, poseOverride,
         makeup={look.makeup}
         iris={look.iris}
         browStyle={look.browStyle}
+        eyeLid={look.eyeLid}
         eyesR={look.color.eyesR ?? null}
         eyesAcc={look.color.eyesAcc ?? null}
         partX={partXOf(look, h)}

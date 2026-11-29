@@ -19,7 +19,7 @@ describe('iris data', () => {
     const old = normalizeLook({ v: 2, pick: {}, color: { eyes: '#4e2f1f' } });
     expect(old.iris).toBeUndefined();
     expect([old.color.eyesR, old.color.eyesAcc]).toEqual([null, null]);
-    expect(COLOR_KEYS.slice(-2)).toEqual(['eyesR', 'eyesAcc']);
+    expect(COLOR_KEYS.indexOf('eyesAcc')).toBe(COLOR_KEYS.indexOf('eyesR') + 1); // appended (later stories append after them)
     const l = normalizeLook({ ...structuredClone(DEFAULT_LOOK), iris: { pattern: 'flecks', amount: 0.4 }, color: { ...DEFAULT_LOOK.color, eyesR: '#4f86b0', eyesAcc: 'bad' } });
     expect(l.iris?.pattern).toBe('flecks');
     expect(l.color.eyesR).toBe('#4f86b0');

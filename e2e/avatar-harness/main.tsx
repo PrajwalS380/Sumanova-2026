@@ -10,6 +10,7 @@ import { PRESETS } from '@/features/avatar/look/presets';
 import { normalizeHairTune } from '@/features/avatar/look/hair';
 import { normalizeIris } from '@/features/avatar/look/iris';
 import { normalizeBrowStyle } from '@/features/avatar/look/brow';
+import { normalizeEyeLid } from '@/features/avatar/look/lid';
 import { browDebug } from '@/features/avatar/render/brows';
 import type { AnchorK } from '@/features/avatar/look/hairAcc';
 import { liveHairMotion } from '@/features/avatar/render/hairMotion';
@@ -93,6 +94,11 @@ if (q.get('presets')) {
     const bsJ = bstyles ? bstyles[looks.length % bstyles.length] : q.get('browstyle');
     if (bsJ) l.browStyle = normalizeBrowStyle(JSON.parse(bsJ));
     if (q.get('bc')) l.color.brows = '#' + q.get('bc');
+    // lids (sumanova-us-120): &eyelid=<json> / &eyelids=a|b, &lc=<hex> lash colour
+    const elids = q.get('eyelids')?.split('|');
+    const elJ = elids ? elids[looks.length % elids.length] : q.get('eyelid');
+    if (elJ) l.eyeLid = normalizeEyeLid(JSON.parse(elJ));
+    if (q.get('lc')) l.color.lashes = '#' + q.get('lc');
     // &skins=<hex>|<hex>|… : one skin per figure (skin-accuracy sheets, sumanova-us-113)
     const skins = q.get('skins')?.split('|');
     if (skins) l.skin = '#' + skins[looks.length % skins.length];

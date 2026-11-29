@@ -1,3 +1,4 @@
+import { underEyeCode, type UnderEye } from './look/lid';
 import type { HeadShape } from './sculpt';
 import type { HeadP } from './look/face';
 import type { Tune } from './look/config';
@@ -13,11 +14,14 @@ const c11 = (v: number) => Math.round(Math.min(1, Math.max(-1, v)) * 1000) / 100
  * softer cheekbones, a softer jaw and a smaller brow ridge. The final values travel in the HeadShape
  * (they are part of the head / hair job keys).
  */
-export function headFromParams(p: HeadP, tune: number | Partial<Tune> = 0, fem = 0, dimples?: Dimples | null): HeadShape {
+export function headFromParams(p: HeadP, tune: number | Partial<Tune> = 0, fem = 0, dimples?: Dimples | null, underEye?: UnderEye | null): HeadShape {
   const t = typeof tune === 'number' ? { face: tune } : tune;
   const h = applyShapeTune(baseHead(p, t.face ?? 0, fem), t);
   // cheek dimples are a dent in the face surface (sumanova-us-114): part of the head (job keys) only when set
   if (dimples && dimples.cheek !== 'none') h.dimple = [dimples.cheek === 'left' ? 1 : dimples.cheek === 'right' ? 2 : 3, r3(dimples.size), r3(dimples.depth), r3(dimples.height)];
+  // under-eye volume (sumanova-us-120): part of the head only when chosen ('auto' / 'flat' = today)
+  const ue = underEyeCode(underEye ?? undefined);
+  if (ue) h.underEye = [ue, r3(Math.min(1, Math.max(0, 0.5 + 0.5 * (t.underEyeAmount ?? 0))))];
   return h;
 }
 

@@ -9,6 +9,7 @@ import { isHidden } from './hidden';
 import { normalizeMakeup, type Makeup } from './makeup';
 import { normalizeIris, type Iris } from './iris';
 import { normalizeBrowStyle, type BrowStyle } from './brow';
+import { normalizeEyeLid, type EyeLid } from './lid';
 import { normalizeAge, normalizeDimples, normalizeLines, type Age, type Dimples, type Lines } from './age';
 import { normalizeMarks, normalizeSkinSel, type SkinMark, type SkinSel } from './skin';
 import { HAIR_ACCESSORIES, ANCHOR_KINDS, hairAnchors, accAnchor, type AnchorK } from './hairAcc';
@@ -30,7 +31,7 @@ export type Slot = keyof typeof SLOTS;
 export type SlotParams<S extends Slot> = (typeof SLOTS)[S][number]['p'];
 
 /** Colour keys a user can change. */
-export const COLOR_KEYS = ['hair', 'hairMid', 'hairTip', 'hairHi', 'hairDeco', 'hairAcc1', 'hairAcc2', 'eyes', 'brows', 'beard', 'lips', 'shadow', 'blush', 'liner', 'top', 'outer', 'bottom', 'dress', 'shoes', 'socks', 'bag', 'hat', 'eyesR', 'eyesAcc'] as const;
+export const COLOR_KEYS = ['hair', 'hairMid', 'hairTip', 'hairHi', 'hairDeco', 'hairAcc1', 'hairAcc2', 'eyes', 'brows', 'beard', 'lips', 'shadow', 'blush', 'liner', 'top', 'outer', 'bottom', 'dress', 'shoes', 'socks', 'bag', 'hat', 'eyesR', 'eyesAcc', 'lashes'] as const;
 export type ColorKey = (typeof COLOR_KEYS)[number];
 
 /**
@@ -43,13 +44,15 @@ export const TUNE_STRUCTURE = ['browRidge', 'cheekbone', 'cheekHeight', 'temple'
 export const TUNE_PLACEMENT = ['eyeSize', 'eyeGap', 'eyeHeight', 'eyeTilt', 'eyeSizeAsym', 'eyeHeightAsym', 'noseHeight', 'noseSize', 'mouthHeight', 'mouthWidth', 'mouthSize'] as const;
 /** brow shape (sumanova-us-119): rendered only (render/brows.ts browCurve), never a re-sculpt */
 export const TUNE_BROW = ['browHeight', 'browGap', 'browArch', 'browArchPos', 'browThick', 'browLength', 'browTail', 'browAngle', 'browInner'] as const;
-export const TUNE_KEYS = [...TUNE_SHAPE, ...TUNE_STRUCTURE, ...TUNE_PLACEMENT, ...TUNE_BROW] as const;
+/** lids, lashes and under-eyes (sumanova-us-120): lid / lash keys render only; underEyeAmount re-sculpts (head job) */
+export const TUNE_LID = ['lidCrease', 'lidHood', 'lidThick', 'lidOpen', 'lashLength', 'lashCurl', 'lashVolume', 'lashMascara', 'underEyeAmount'] as const;
+export const TUNE_KEYS = [...TUNE_SHAPE, ...TUNE_STRUCTURE, ...TUNE_PLACEMENT, ...TUNE_BROW, ...TUNE_LID] as const;
 export type TuneKey = (typeof TUNE_KEYS)[number];
 export type Tune = Record<TuneKey, number>;
 /** a tune with every key at 0 */
 export const zeroTune = (): Tune => Object.fromEntries(TUNE_KEYS.map((k) => [k, 0])) as Tune;
 /** keys that change the head shape (a re-sculpt: head, hair, beard, hat shells) */
-export const SCULPT_TUNE_KEYS: TuneKey[] = [...TUNE_SHAPE, ...TUNE_STRUCTURE, 'noseHeight', 'noseSize'];
+export const SCULPT_TUNE_KEYS: TuneKey[] = [...TUNE_SHAPE, ...TUNE_STRUCTURE, 'noseHeight', 'noseSize', 'underEyeAmount'];
 
 export interface Look {
   v: 2;
@@ -77,6 +80,8 @@ export interface Look {
   iris?: Iris;
   /** brow grooming + fill (sumanova-us-119); undefined = natural */
   browStyle?: BrowStyle;
+  /** lid type + under-eye (sumanova-us-120); undefined = auto (from the eye variant), flat under-eyes */
+  eyeLid?: EyeLid;
   expression: Expression;
   pose: Pose;
 }
@@ -138,6 +143,7 @@ export function normalizeLook(raw: unknown): Look {
     ...(normalizeMakeup(r.makeup) ? { makeup: normalizeMakeup(r.makeup) } : {}),
     ...(normalizeIris(r.iris) ? { iris: normalizeIris(r.iris) } : {}),
     ...(normalizeBrowStyle(r.browStyle) ? { browStyle: normalizeBrowStyle(r.browStyle) } : {}),
+    ...(normalizeEyeLid(r.eyeLid) ? { eyeLid: normalizeEyeLid(r.eyeLid) } : {}),
     expression: EXPRESSIONS.includes(r.expression as Expression) ? (r.expression as Expression) : 'happy',
     pose: POSES.includes(r.pose as Pose) ? (r.pose as Pose) : 'standing',
   };

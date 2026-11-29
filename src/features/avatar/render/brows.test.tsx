@@ -112,7 +112,7 @@ describe('brow data + motion', () => {
     const old = normalizeLook({ v: 2, pick: {}, color: {} });
     expect(old.browStyle).toBeUndefined();
     for (const k of TUNE_BROW) expect(old.tune[k]).toBe(0);
-    expect(TUNE_KEYS.slice(-TUNE_BROW.length)).toEqual([...TUNE_BROW]);
+    { const i = TUNE_KEYS.indexOf(TUNE_BROW[0]); expect(TUNE_KEYS.slice(i, i + TUNE_BROW.length)).toEqual([...TUNE_BROW]); }
   });
 
   it('the expression table covers every expression', () => {
