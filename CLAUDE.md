@@ -258,6 +258,17 @@ list index → EyeMat uIrisPattern / uLens; `irisFor(s, …)` = one eye's unifor
 then `EYE_FUN`. Studio `editor/IrisPanel.tsx` under the eye grid (stage framing `eyes` while editing). Selfie:
 `eyesL`/`eyesR`/`eyeRing` traits, `offerHeterochromia` (ΔE2000 > 12, `deltaE2000` in palettes.ts), `irisOffers` /
 `withIrisOffers` = optional buttons; never a lens. Harness `&iris`/`&irises`, `&eyecolr`, `&eyeacc`, `&pupil=0.7`.
+Brows (us-119): `render/brows.ts` = THE brow path `browCurve(h, BrowP, {ex,ey,er}, side, tune)` (zero tune = the
+old path, test) + `buildBrowGeometry` (feathered fill ribbon + 60–140 flat hair ribbons per brow, ONE mesh, attrs
+`browT`/`bSide`/`bSlope`, vertex rgba) + `createBrowMat` (motion in the vertex shader: uBrowR/uBrowL = raise / inner /
+squeeze). Tune keys `TUNE_BROW` (browHeight, browGap (−1 = unibrow), browArch, browArchPos, browThick, browLength,
+browTail, browAngle, browInner) — render only; guard rails `browFloor`/`browCeiling`. `look.browStyle` (look/brow.ts:
+groom natural/brushed/feathered/sleek/bushy/defined + fill). Expression → pose table `BROW_EXPR` (incl. `sceptical`,
+not a saved Expression: older builds would turn an unknown expression into "happy" — us-182 mood mixer exposes it);
+`setBrowMotion(side, values)` for us-181/182/185; eases ~150 ms; stills = static pose (rest hook via `registerEyes(null,
+…)`). Geometry memo excludes the expression (`browBuilds()` test). Jewelry brow piercings follow `browYAt(curve)`.
+Studio: Brows sliders (Shape / Thickness) + `editor/BrowStylePanel.tsx`. Selfie: `browSliders` + `browFamily`.
+Harness `&browstyle`/`&browstyles`, `&bc=<hex>`, `&browmo=<json>`.
 
 ## Sandbox limits (this cloud environment)
 Outbound network to supabase.co / vercel.app is blocked from the shell; use Supabase MCP (`execute_sql`) and Vercel

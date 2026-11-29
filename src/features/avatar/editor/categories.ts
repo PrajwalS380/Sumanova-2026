@@ -20,7 +20,7 @@ export interface Category {
   /** grid of colours instead of variants */
   swatches?: { key: ColorKey | 'skin'; palette: string[]; allowNone?: boolean };
   /** face sliders (sumanova-us-112); grouped, collapsible; 'Asymmetry' hides behind a toggle */
-  sliders?: { key: TuneKey; label: string; group?: 'Shape' | 'Structure' | 'Placement' | 'Asymmetry' }[];
+  sliders?: { key: TuneKey; label: string; group?: 'Shape' | 'Structure' | 'Placement' | 'Asymmetry' | 'Thickness' }[];
   thumb: ThumbFrame;
   stage: 'full' | 'head' | 'upper' | 'feet';
   special?: 'expression' | 'pose' | 'skin' | 'skinDetails' | 'age' | 'makeup';
@@ -63,7 +63,11 @@ export const CATEGORIES: Category[] = [
     { key: 'eyeSizeAsym', label: 'Eye size balance', group: 'Asymmetry' }, { key: 'eyeHeightAsym', label: 'Eye height balance', group: 'Asymmetry' },
   ], thumb: 'face', stage: 'head' },
   { id: 'lashes', mode: 'face', label: 'Lashes', icon: Sparkles, slot: 'lashes', color: { key: 'liner', palette: ['#1a1110', '#3a2620', '#5a3a2a', '#1f3f8a', '#4a2a6e', '#2f5d3a', '#7a1424'], allowNone: true, label: 'Liner' }, thumb: 'eyes', stage: 'head' },
-  { id: 'brows', mode: 'face', label: 'Brows', icon: Wind, slot: 'brows', color: { key: 'brows', palette: BROWS }, thumb: 'face', stage: 'head' },
+  { id: 'brows', mode: 'face', label: 'Brows', icon: Wind, slot: 'brows', color: { key: 'brows', palette: BROWS }, sliders: [
+    { key: 'browHeight', label: 'Height', group: 'Shape' }, { key: 'browGap', label: 'Gap', group: 'Shape' }, { key: 'browArch', label: 'Arch', group: 'Shape' },
+    { key: 'browArchPos', label: 'Arch position', group: 'Shape' }, { key: 'browAngle', label: 'Angle', group: 'Shape' }, { key: 'browTail', label: 'Tail', group: 'Shape' },
+    { key: 'browLength', label: 'Length', group: 'Shape' }, { key: 'browThick', label: 'Thickness', group: 'Thickness' }, { key: 'browInner', label: 'Inner fullness', group: 'Thickness' },
+  ], thumb: 'face', stage: 'head' },
   { id: 'nose', mode: 'face', label: 'Nose', icon: CircleDot, slot: 'nose', sliders: [{ key: 'noseHeight', label: 'Nose height' }, { key: 'noseSize', label: 'Nose size' }], thumb: 'face34', stage: 'head' },
   { id: 'mouth', mode: 'face', label: 'Mouth', icon: Laugh, slot: 'mouth', color: { key: 'lips', palette: LIPS, allowNone: true }, thumb: 'face', stage: 'head' },
   { id: 'ears', mode: 'face', label: 'Ears', icon: Ear, slot: 'ears', thumb: 'ear', stage: 'head' },

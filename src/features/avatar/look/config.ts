@@ -8,6 +8,7 @@ import type { Variant } from './face';
 import { isHidden } from './hidden';
 import { normalizeMakeup, type Makeup } from './makeup';
 import { normalizeIris, type Iris } from './iris';
+import { normalizeBrowStyle, type BrowStyle } from './brow';
 import { normalizeAge, normalizeDimples, normalizeLines, type Age, type Dimples, type Lines } from './age';
 import { normalizeMarks, normalizeSkinSel, type SkinMark, type SkinSel } from './skin';
 import { HAIR_ACCESSORIES, ANCHOR_KINDS, hairAnchors, accAnchor, type AnchorK } from './hairAcc';
@@ -40,7 +41,9 @@ export type ColorKey = (typeof COLOR_KEYS)[number];
 export const TUNE_SHAPE = ['face', 'faceWidth', 'faceLength', 'jawWidth', 'chinLength', 'foreheadHeight', 'cheekFull'] as const;
 export const TUNE_STRUCTURE = ['browRidge', 'cheekbone', 'cheekHeight', 'temple', 'underCheek', 'jawAngle', 'chinPad', 'chinWidth', 'chinCleft', 'smileFold'] as const;
 export const TUNE_PLACEMENT = ['eyeSize', 'eyeGap', 'eyeHeight', 'eyeTilt', 'eyeSizeAsym', 'eyeHeightAsym', 'noseHeight', 'noseSize', 'mouthHeight', 'mouthWidth', 'mouthSize'] as const;
-export const TUNE_KEYS = [...TUNE_SHAPE, ...TUNE_STRUCTURE, ...TUNE_PLACEMENT] as const;
+/** brow shape (sumanova-us-119): rendered only (render/brows.ts browCurve), never a re-sculpt */
+export const TUNE_BROW = ['browHeight', 'browGap', 'browArch', 'browArchPos', 'browThick', 'browLength', 'browTail', 'browAngle', 'browInner'] as const;
+export const TUNE_KEYS = [...TUNE_SHAPE, ...TUNE_STRUCTURE, ...TUNE_PLACEMENT, ...TUNE_BROW] as const;
 export type TuneKey = (typeof TUNE_KEYS)[number];
 export type Tune = Record<TuneKey, number>;
 /** a tune with every key at 0 */
@@ -72,6 +75,8 @@ export interface Look {
   makeup?: Makeup;
   /** iris pattern + fun lens (sumanova-us-118); undefined = the natural iris. Colours: eyes (left / both), eyesR, eyesAcc */
   iris?: Iris;
+  /** brow grooming + fill (sumanova-us-119); undefined = natural */
+  browStyle?: BrowStyle;
   expression: Expression;
   pose: Pose;
 }
@@ -132,6 +137,7 @@ export function normalizeLook(raw: unknown): Look {
     ...(normalizeAge(r.age) ? { age: normalizeAge(r.age) } : {}),
     ...(normalizeMakeup(r.makeup) ? { makeup: normalizeMakeup(r.makeup) } : {}),
     ...(normalizeIris(r.iris) ? { iris: normalizeIris(r.iris) } : {}),
+    ...(normalizeBrowStyle(r.browStyle) ? { browStyle: normalizeBrowStyle(r.browStyle) } : {}),
     expression: EXPRESSIONS.includes(r.expression as Expression) ? (r.expression as Expression) : 'happy',
     pose: POSES.includes(r.pose as Pose) ? (r.pose as Pose) : 'standing',
   };

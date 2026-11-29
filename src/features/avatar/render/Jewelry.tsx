@@ -1,3 +1,4 @@
+import { browYAt, type BrowCurve } from './brows';
 import * as THREE from 'three';
 import { surfaceZ, type HeadShape } from '../sculpt';
 import type { Jewel, PiercingP } from '../look/extras';
@@ -9,7 +10,8 @@ interface Props {
   p: PiercingP;
   side?: number;
   nose?: { y: number; z: number; w: number; h?: HeadShape };
-  brow?: { h: HeadShape; ex: number; ey: number; er: number };
+  /** the two brow paths (right, left) from render/brows.ts browCurve — piercings follow any custom shape (us-119) */
+  brow?: { h: HeadShape; curves: [BrowCurve, BrowCurve] };
   lip?: { h: HeadShape; y: number; w: number };
   tongue?: THREE.Vector3[];
 }
@@ -124,8 +126,10 @@ export function Jewelry({ zone, p, side = 1, nose, brow, lip, tongue }: Props) {
       const pos = j.a === 0 && j.b === 0 ? new THREE.Vector3(0, nose.y - 0.02, nose.z - 0.004) : j.b >= 1 ? new THREE.Vector3(0, nose.y + 0.1, nose.z - 0.015) : new THREE.Vector3(j.a * nose.w * 1.15, nose.y + j.b * 0.04, nose.z - 0.006);
       items.push({ j, pos, out: new THREE.Vector3(j.a * 0.6, j.a === 0 && j.b === 0 ? -0.6 : 0, 1) });
     } else if (zone === 'brow' && brow) {
-      const x = j.a * (brow.ex - brow.er * 0.95 + j.b * brow.er * 2.1);
-      const y = brow.ey + 0.004 + (j.b > 1 ? 0.03 : 0);
+      // along the brow from the inner end (b = 0) to past the tail; b > 1 sits above the brow
+      const c = brow.curves[j.a < 0 ? 0 : 1];
+      const x = c.xi + (c.xo - c.xi) * Math.min(1, (j.b * 2.1) / 2.15);
+      const y = browYAt(c, x) + 0.004 + (j.b > 1 ? 0.03 : 0);
       items.push({ j, pos: new THREE.Vector3(x, y, surfaceZ(brow.h, x, y) + 0.008), out: new THREE.Vector3(j.a * 0.3, 0.2, 1) });
     } else if (zone === 'lip' && lip) {
       const x = j.a * lip.w * 0.9;

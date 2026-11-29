@@ -9,6 +9,8 @@ import { MAKEUP_PRESETS } from '@/features/avatar/look/makeup';
 import { PRESETS } from '@/features/avatar/look/presets';
 import { normalizeHairTune } from '@/features/avatar/look/hair';
 import { normalizeIris } from '@/features/avatar/look/iris';
+import { normalizeBrowStyle } from '@/features/avatar/look/brow';
+import { browDebug } from '@/features/avatar/render/brows';
 import type { AnchorK } from '@/features/avatar/look/hairAcc';
 import { liveHairMotion } from '@/features/avatar/render/hairMotion';
 import { eyeDebug } from '@/features/avatar/render/eyeLook';
@@ -33,6 +35,8 @@ const q = new URLSearchParams(location.search);
 if (q.get('gaze')) { const [gy, gp] = q.get('gaze')!.split(',').map((v) => (+v * Math.PI) / 180); eyeDebug.gaze = [gy, gp ?? 0]; }
 if (q.get('blink') === '0') eyeDebug.blink = false;
 if (q.get('pupil')) eyeDebug.pupil = +q.get('pupil')!; // &pupil=0.7 → pupil scale (lens shapes review, us-118)
+// &browmo={"R":{"raise":1,"inner":0,"squeeze":0},"L":…} → direct brow motion (us-119 review; needs animation on)
+if (q.get('browmo')) browDebug.move = JSON.parse(q.get('browmo')!);
 if (q.get('eyeslow')) eyeDebug.timeScale = +q.get('eyeslow')!; // &eyeslow=0.1 → eye motion at 1/10 speed (contact sheets)
 if (q.get('look') === 'camera' || q.get('look') === 'none') eyeDebug.look = q.get('look') as 'camera' | 'none';
 if (q.get('presetImages')) void import('./dupes').then((m) => m.presetImages());
@@ -84,6 +88,11 @@ if (q.get('presets')) {
     if (irisJ) l.iris = normalizeIris(JSON.parse(irisJ));
     if (q.get('eyecolr')) l.color.eyesR = '#' + q.get('eyecolr');
     if (q.get('eyeacc')) l.color.eyesAcc = '#' + q.get('eyeacc');
+    // brows (sumanova-us-119): &browstyle=<json> / &browstyles=a|b, &bc=<hex> brow colour
+    const bstyles = q.get('browstyles')?.split('|');
+    const bsJ = bstyles ? bstyles[looks.length % bstyles.length] : q.get('browstyle');
+    if (bsJ) l.browStyle = normalizeBrowStyle(JSON.parse(bsJ));
+    if (q.get('bc')) l.color.brows = '#' + q.get('bc');
     // &skins=<hex>|<hex>|… : one skin per figure (skin-accuracy sheets, sumanova-us-113)
     const skins = q.get('skins')?.split('|');
     if (skins) l.skin = '#' + skins[looks.length % skins.length];

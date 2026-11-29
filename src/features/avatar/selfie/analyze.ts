@@ -43,6 +43,9 @@ export interface FaceTraits {
   /** a clearly lighter ring around the pupil (central heterochromia / hazel), or null */
   eyeRing: RGB | null;
   sliders: { faceWidth: number; faceLength: number; jawWidth: number; eyeHeight: number; noseHeight: number; mouthHeight: number; mouthWidth: number };
+  /** brow shape (sumanova-us-119): tune values (each within ±0.6) and the closest brow family */
+  browSliders?: { browHeight: number; browGap: number; browArch: number; browArchPos: number; browThick: number; browLength: number };
+  browFamily?: 'Straight' | 'Soft arch' | 'High arch' | 'Flat thick' | 'Thin';
 }
 
 // --- colour helpers ---------------------------------------------------------
@@ -229,10 +232,41 @@ export function analyzeFace(lm: Pt[], sample: Sampler, aspect = 1): FaceTraits {
     mouthWidth: s6(((mw - 0.39) / 0.06) * 0.6),
   };
 
+  // Brow shape (sumanova-us-119) from the brow contours (upper / lower, outer → inner), against an average face.
+  const BROW = { R: { up: [70, 63, 105, 66, 107], down: [46, 53, 52, 65, 55], eye: L.eyeLUp, eyeIn: L.eyeLIn, eyeOut: L.eyeLOut }, L: { up: [300, 293, 334, 296, 336], down: [276, 283, 282, 295, 285], eye: L.eyeRUp, eyeIn: L.eyeRIn, eyeOut: L.eyeROut } };
+  const browOf = (b: typeof BROW.R) => {
+    const hi = b.up.map(P), down = b.down.map(P);
+    const thick = hi.reduce((s, p, i) => s + d(p, down[i]), 0) / hi.length / faceH;
+    const inner = hi[4], outer = hi[0];
+    // arch: how far the highest upper point rises above the inner → outer line (toward the forehead)
+    let arch = 0, archAt = 0.6;
+    hi.forEach((p, i) => {
+      const t = 1 - i / 4;
+      const base = lerp(inner, outer, t);
+      const rise = ((base.x - p.x) * up.x + (base.y - p.y) * up.y) * -1 / faceH;
+      if (rise > arch) { arch = rise; archAt = t; }
+    });
+    const len = d(inner, outer) / Math.max(1e-6, d(P(b.eyeIn), P(b.eyeOut)));
+    const above = (frac(P(b.eye)) - frac(lerp(down[2], down[3], 0.5)));
+    return { thick, arch, archAt, len, above };
+  };
+  const bR = browOf(BROW.R), bL = browOf(BROW.L);
+  const avg = (k: keyof typeof bR) => (bR[k] + bL[k]) / 2;
+  const browGapRaw = d(P(107), P(336)) / faceW;
+  const browSliders = {
+    browHeight: s6(((avg('above') - 0.07) / 0.02) * 0.6),
+    browGap: s6(((browGapRaw - 0.18) / 0.04) * 0.6),
+    browArch: s6(((avg('arch') - 0.022) / 0.012) * 0.6),
+    browArchPos: s6(((avg('archAt') - 0.6) / 0.2) * 0.6),
+    browThick: s6(((avg('thick') - 0.045) / 0.012) * 0.6),
+    browLength: s6(((avg('len') - 1.35) / 0.2) * 0.6),
+  };
+  const browFamily = avg('thick') < 0.034 ? 'Thin' as const : avg('arch') < 0.012 ? (avg('thick') > 0.052 ? 'Flat thick' as const : 'Straight' as const) : avg('arch') > 0.034 ? 'High arch' as const : 'Soft arch' as const;
+
   // Quality: big enough and lit well enough.
   const quality = Math.max(0, Math.min(1, (faceW / aspect / 0.35) * 0.5 + (Math.min(skinL, 70) / 70) * 0.5));
 
-  return { skin, hair, eyes, lips, brows, hairLength, hairVolume, beard, faceShape, eyeShape, eyeSize, eyeGap, browThick, noseWidth, lips_, mouthWidth, quality, freckles, sliders, eyesL: eyesL_, eyesR: eyesR_, eyeRing };
+  return { skin, hair, eyes, lips, brows, hairLength, hairVolume, beard, faceShape, eyeShape, eyeSize, eyeGap, browThick, noseWidth, lips_, mouthWidth, quality, freckles, sliders, eyesL: eyesL_, eyesR: eyesR_, eyeRing, browSliders, browFamily };
 }
 
 /** Live framing check for the camera guide (fast — geometry + one brightness sample). */

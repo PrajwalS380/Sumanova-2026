@@ -18,6 +18,7 @@ import { SkinDetailsPanel, SkinTonePanel } from './editor/SkinPanel';
 import { AgePanel } from './editor/AgePanel';
 import { MakeupPanel } from './editor/MakeupPanel';
 import { IrisPanel } from './editor/IrisPanel';
+import { BrowStylePanel } from './editor/BrowStylePanel';
 import { MAX_GEMS } from './look/makeup';
 import { MAX_MARKS, type MarkKind, type SkinMark, type SkinSel } from './look/skin';
 import type { SkinPick } from './render/skinLayers';
@@ -330,6 +331,7 @@ function CategoryPanel({ cat, look, onPick, onColor, onTune, onSpecial, onHair, 
       {cat.slot && isAccSlot(cat.slot) && <AccPlace slot={cat.slot} look={look} onAccAt={onAccAt} />}
       {cat.slot && <VariantGrid cat={cat} slot={cat.slot} look={look} onPick={(id) => onPick(cat.slot!, id)} />}
       {cat.id === 'eyes' && <IrisPanel look={look} onChange={onApply} onZoom={age.setIrisZoom} />}
+      {cat.id === 'brows' && <BrowStylePanel look={look} onChange={onApply} />}
     </div>
   );
 }

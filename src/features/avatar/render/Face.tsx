@@ -21,6 +21,9 @@ import { createEyeMat } from './eyeMat';
 import { aim, EyeController, registerEyes, type EyeContext, type EyeState } from './eyeMotion';
 import { EyeLookCtx, eyeDebug, reducedMotion } from './eyeLook';
 import { avatarStill } from './hairMotion';
+import { applyBrowMove, browCurve, browDebug, buildBrowGeometry, createBrowMat, registerBrows, type BrowCurve } from './brows';
+import { browPose, type BrowMove, type BrowStyle } from '../look/brow';
+import { TUNE_BROW } from '../look/config';
 
 export function SkinMat({ color, nail = false, layers = null, finish }: { color: string; /** glossier, for fingernails */ nail?: boolean; /** skin marks (sumanova-us-113); null = the plain material */ layers?: SkinLayerUniforms | null; /** makeup finish (sumanova-us-115): surface only, never the tone */ finish?: string }) {
   if (nail) return <meshPhysicalMaterial color={color} roughness={0.28} clearcoat={0.6} clearcoatRoughness={0.3} />;
@@ -109,6 +112,8 @@ export interface FaceProps {
   makeup?: Makeup;
   /** iris pattern / fun lens + per-eye and accent colours (sumanova-us-118); undefined = natural */
   iris?: Iris;
+  /** brow grooming + fill (sumanova-us-119) */
+  browStyle?: BrowStyle;
   eyesR?: string | null;
   eyesAcc?: string | null;
   /** hair parting x (head-local) for sindoor; NaN = no parting (hairline centre) */
@@ -155,13 +160,15 @@ const SKIN_HEAD = { skin: 'head' };
 /** Eyes, brows, nose, cheeks, mouth (skipped on the featureless preview mannequin). */
 function Features({ f, lay, lipColor, sculpted }: { f: FaceProps; lay: FaceLayout; lipColor: string; sculpted: boolean }) {
   const { h, skin } = f;
+  // one eye controller per face: the eyes use it, the brows read its gaze (us-117 / us-119)
+  const ctl = useMemo(() => new EyeController((Math.random() * 2 ** 31) | 0), []);
   const { ex, ey, er, noseY, mouthY } = lay;
   const nz = surfaceZ(h, 0, noseY), mz = surfaceZ(h, 0, mouthY);
   const e = f.expression;
   return (
     <group>
-      <Eyes f={f} ex={ex} ey={ey} er={er} lay={lay} />
-      <Brows h={h} p={f.brows} color={f.colors.brows} ex={ex} ey={ey} er={er} e={e} pierce={f.piercings.brow} />
+      <Eyes f={f} ex={ex} ey={ey} er={er} lay={lay} ctl={ctl} />
+      <Brows h={h} p={f.brows} color={f.colors.brows} ex={ex} ey={ey} er={er} e={e} pierce={f.piercings.brow} tune={f.tune} style={f.browStyle} animate={f.animate} ctl={ctl} />
       <About at={[0, noseY, nz]} k={[lay.noseScale, lay.noseScale, lay.noseScale]}>
         <Nose h={h} p={f.nose} skin={skin} y={noseY} pierce={f.piercings.nose} sculpted={sculpted} />
       </About>
@@ -255,7 +262,7 @@ function About({ at, k, children }: { at: [number, number, number]; k: [number, 
   );
 }
 
-export function Eyes({ f, ex, ey: eyM, er: erM, lay }: { f: FaceProps; ex: number; ey: number; er: number; lay?: FaceLayout }) {
+export function Eyes({ f, ex, ey: eyM, er: erM, lay, ctl: ctlIn }: { f: FaceProps; ex: number; ey: number; er: number; lay?: FaceLayout; ctl?: EyeController }) {
   const ey = eyM, er = erM;
   const { h, skin, eyes: p } = f;
   const e = f.expression;
@@ -264,7 +271,7 @@ export function Eyes({ f, ex, ey: eyM, er: erM, lay }: { f: FaceProps; ex: numbe
   const mats = useMemo(() => [createEyeMat(), createEyeMat()], []);
   useEffect(() => () => mats.forEach((m) => m.dispose()), [mats]);
   // eye motion (sumanova-us-117): gaze, blinks, lid follow, smile squint, pupils
-  const ctl = useMemo(() => new EyeController((Math.random() * 2 ** 31) | 0), []);
+  const ctl = useMemo(() => ctlIn ?? new EyeController((Math.random() * 2 ** 31) | 0), []); // eslint-disable-line react-hooks/exhaustive-deps
   const lowerG = useRef<(THREE.Group | null)[]>([]);
   const root = useRef<THREE.Group>(null);
   const look = useContext(EyeLookCtx);
@@ -593,77 +600,53 @@ function ClosedEye({ h, s, ex, ey, er, happy, color }: { h: HeadShape; s: number
 /* ---------------------------------------------------------------- Brows */
 
 /** Brows lie flat on the face: their thin side faces outward. */
-const faceOut = (_p: THREE.Vector3, out: THREE.Vector3) => out.set(0, 0.15, 1);
 
-function Brows({ h, p, color, ex, ey, er, e, pierce }: { h: HeadShape; p: BrowP; color: string; ex: number; ey: number; er: number; e: Expression; pierce: PiercingP | null }) {
-  const geos = useMemo(() => {
-    const lift = e === 'surprised' ? 0.04 : e === 'sad' || e === 'crying' ? 0.01 : e === 'angry' ? -0.018 : 0;
-    const inner = e === 'angry' ? -0.028 : e === 'sad' || e === 'crying' ? 0.03 : 0;
-    const by = ey + er * 1.55 + lift;
-    const out: THREE.BufferGeometry[] = [];
-    for (const s of [-1, 1]) {
-      const xi = s * (ex - er * 0.95), xo = s * (ex + er * 1.15 * p.len);
-      const pts: THREE.Vector3[] = [];
-      const n = 9;
-      for (let i = 0; i < n; i++) {
-        const t = i / (n - 1);
-        const x = xi + (xo - xi) * t;
-        const archK = Math.exp(-(((t - p.archPos) / 0.32) ** 2));
-        const y = by + inner * (1 - t) + p.arch * archK - p.tail * smooth(p.archPos, 1, t);
-        pts.push(new THREE.Vector3(x, y, surfaceZ(h, x, y) + 0.006));
-      }
-      const thick = 0.012 * p.thick;
-      // soft base: blunt, full head near the nose, tapering to a fine tail
-      const radius = (t: number) => thick * (p.inner * (1 - t) + 0.45 * t) * (t < 0.06 ? 0.75 : 1) * (t > 0.9 ? 1 - (t - 0.9) * 4 : 1) * 0.82;
-      if (p.slits > 0) {
-        // split near the tail to leave clean slits
-        const cut = (a: number, b: number) => pts.filter((_, i) => i / (n - 1) >= a && i / (n - 1) <= b);
-        const ranges = p.slits === 1 ? [[0, 0.62], [0.74, 1]] : [[0, 0.5], [0.6, 0.72], [0.82, 1]];
-        for (const [a, b] of ranges) {
-          const seg = cut(a, b);
-          if (seg.length >= 2) out.push(taperTube(seg, { radius: (t) => radius(a + (b - a) * t), flat: 0.3, radial: 8, segments: 10, hint: faceOut }));
-        }
-      } else {
-        out.push(taperTube(pts, { radius, flat: 0.3, radial: 8, segments: 18, hint: faceOut }));
-      }
-      // hair strokes on top: upright at the head, following the arch in the body, lying flat at the tail
-      const curve = new THREE.CatmullRomCurve3(pts);
-      let seed = 7 + Math.round(p.thick * 31 + p.arch * 900 + p.len * 13) + (s > 0 ? 101 : 0);
-      const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
-      const count = Math.round((16 + 14 * p.thick) * p.len + p.feather * 12);
-      for (let k = 0; k < count; k++) {
-        const t = Math.min(0.97, Math.pow(rnd(), 0.9));
-        if (p.slits > 0 && ((p.slits === 1 && t > 0.58 && t < 0.78) || (p.slits === 2 && ((t > 0.46 && t < 0.64) || (t > 0.68 && t < 0.86))))) continue;
-        const base = curve.getPoint(t);
-        const tan = curve.getTangent(t);
-        const w = radius(t);
-        base.y += (rnd() * 2 - 1) * w * 0.85;
-        // direction: tangent rotated upward; steeper near the inner head and for feathered brows
-        const up = (t < 0.22 ? 0.95 - t * 2.6 : 0.24 - t * 0.28) + p.feather * 0.3 + (rnd() - 0.5) * 0.22;
-        const dir = new THREE.Vector3(tan.x * Math.cos(up) * (t < 0.22 ? 0.6 : 1), Math.abs(tan.x) * Math.sin(up) + tan.y, 0).normalize();
-        const len = (0.0065 + rnd() * 0.005) * (1 + p.feather * 0.45) * (0.85 + p.thick * 0.15) * (t > 0.85 ? 0.7 : 1);
-        const tip = base.clone().addScaledVector(dir, len);
-        // stay inside the brow's outline (feathered brows may brush a little past it)
-        const cy = curve.getPoint(Math.min(1, t + (tip.x - base.x) / Math.max(1e-4, Math.abs(xo - xi)) * Math.sign(xo - xi))).y;
-        tip.y = Math.min(tip.y, cy + w * (1 + p.feather * 0.6));
-        const mid = base.clone().lerp(tip, 0.5);
-        mid.z += 0.0012;
-        tip.z = surfaceZ(h, tip.x, tip.y) + 0.0045;
-        base.z = surfaceZ(h, base.x, base.y) + 0.0055;
-        out.push(taperTube([base, mid, tip], { radius: (q) => (0.0011 + p.thick * 0.0005) * (1 - q * 0.85), radial: 3, segments: 3 }));
-      }
+/**
+ * Real-hair brows (sumanova-us-119): strands + soft fill built once per shape / groom (never per
+ * expression); expressions, the gaze and outside drivers (setBrowMotion: us-181 / us-182 / us-185) move them
+ * in the vertex shader, easing over ~150 ms. Stills (thumbnails, captures) show the expression's static pose.
+ */
+export function Brows({ h, p, color, ex, ey, er, e, pierce, tune, style, animate = false, ctl }: { h: HeadShape; p: BrowP; color: string; ex: number; ey: number; er: number; e: Expression; pierce: PiercingP | null; tune?: Partial<Tune>; style?: BrowStyle; animate?: boolean; ctl?: EyeController }) {
+  const tuneKey = TUNE_BROW.map((k) => tune?.[k] ?? 0).join(',');
+  const geo = useMemo(() => buildBrowGeometry(h, p, { ex, ey, er }, tune, style), [h, p, ex, ey, er, tuneKey, style?.groom, style?.fill]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => () => geo.dispose(), [geo]);
+  const mat = useMemo(() => createBrowMat(color), []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => () => mat.dispose(), [mat]);
+  mat.color.set(color);
+  const curves = useMemo(() => [browCurve(h, p, { ex, ey, er }, -1, tune), browCurve(h, p, { ex, ey, er }, 1, tune)], [h, p, ex, ey, er, tuneKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  const target = browPose(e);
+  const cur = useRef<{ R: BrowMove; L: BrowMove } | null>(null);
+  const handle = useMemo(() => ({ over: { R: null as BrowMove | null, L: null as BrowMove | null } }), []);
+  useEffect(() => registerBrows(handle.over), [handle]);
+  const restNow = () => applyBrowMove(mat, target.R, target.L);
+  const restRef = useRef(restNow);
+  restRef.current = restNow;
+  useEffect(() => registerEyes(null, () => restRef.current()), []);
+  if (!cur.current || !animate) {
+    cur.current = { R: { ...target.R }, L: { ...target.L } };
+    applyBrowMove(mat, target.R, target.L);
+  }
+  useFrame((_, dt) => {
+    const c = cur.current!;
+    if (!animate || avatarStill()) return applyBrowMove(mat, target.R, target.L);
+    const dbg = browDebug.move;
+    const k = 1 - Math.exp(-Math.min(dt, 0.1) / 0.05); // ~150 ms to settle
+    // the eyes looking up lift the brows a little (us-117)
+    const pitch = ctl ? (ctl.state.r.pitch + ctl.state.l.pitch) / 2 : 0;
+    const gazeLift = 0.15 * Math.min(1, Math.max(0, pitch / 0.25));
+    for (const side of ['R', 'L'] as const) {
+      const goal = dbg?.[side] ?? handle.over[side] ?? target[side];
+      const g = c[side];
+      g.raise += (goal.raise + gazeLift - g.raise) * k;
+      g.inner += (goal.inner - g.inner) * k;
+      g.squeeze += (goal.squeeze - g.squeeze) * k;
     }
-    // one draw call for both brows and all their strokes
-    return [mergeGeo(out)];
-  }, [h, p, ex, ey, er, e]);
+    applyBrowMove(mat, c.R, c.L);
+  });
   return (
     <>
-      {geos.map((g, i) => (
-        <mesh key={i} geometry={g}>
-          <meshStandardMaterial color={color} roughness={0.85} />
-        </mesh>
-      ))}
-      {pierce && <Jewelry zone="brow" p={pierce} brow={{ h, ex, ey: ey + er * 1.55, er }} />}
+      <mesh geometry={geo} material={mat} name="brows" renderOrder={1} />
+      {pierce && <Jewelry zone="brow" p={pierce} brow={{ h, curves: curves as [BrowCurve, BrowCurve] }} />}
     </>
   );
 }

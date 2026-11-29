@@ -250,17 +250,18 @@ export function aim(eye: { x: number; y: number; z: number }, t: { x: number; y:
 
 // ---------------------------------------------------------------------------- still captures
 
-const controllers = new Set<{ ctl: EyeController; rest: () => void }>();
-/** a face registers its controller and a function that applies the at-rest pose to its meshes right now */
-export function registerEyes(ctl: EyeController, rest: () => void) {
+const controllers = new Set<{ ctl: EyeController | null; rest: () => void }>();
+/** a face registers its controller (or null: other face parts such as the brows, us-119) and a function that
+ *  applies the at-rest pose to its meshes right now */
+export function registerEyes(ctl: EyeController | null, rest: () => void) {
   const e = { ctl, rest };
   controllers.add(e);
   return () => { controllers.delete(e); };
 }
 /** set every live eye still (open, straight, no blink) and apply it immediately; returns the restore */
 export function eyesStill(): () => void {
-  const was = [...controllers].map((e) => [e, e.ctl.still] as const);
-  for (const e of controllers) { e.ctl.setStill(true); e.rest(); }
-  return () => { for (const [e, v] of was) e.ctl.setStill(v); };
+  const was = [...controllers].map((e) => [e, e.ctl?.still ?? false] as const);
+  for (const e of controllers) { e.ctl?.setStill(true); e.rest(); }
+  return () => { for (const [e, v] of was) e.ctl?.setStill(v); };
 }
-export const liveEyeControllers = () => [...controllers].map((e) => e.ctl);
+export const liveEyeControllers = () => [...controllers].flatMap((e) => (e.ctl ? [e.ctl] : []));

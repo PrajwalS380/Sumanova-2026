@@ -55,12 +55,13 @@ export function looksFromTraits(t: FaceTraits): { name: string; look: Look }[] {
   base.color.lips = LIPS.slice(0, 10)[nearest(t.lips, LIPS.slice(0, 10), 0.9)];
   base.pick.head = id('head', t.faceShape, 2) ?? base.pick.head;
   base.pick.eyes = id('eyes', t.eyeShape, 2) ?? base.pick.eyes;
-  base.pick.brows = id('brows', t.browThick ? 'Flat thick' : 'Soft arch', 2) ?? base.pick.brows;
+  // the closest brow family from the measured shape (sumanova-us-119); the shape sliders fine-tune it
+  base.pick.brows = id('brows', t.browFamily ?? (t.browThick ? 'Flat thick' : 'Soft arch'), 2) ?? base.pick.brows;
   base.pick.nose = id('nose', t.noseWidth === 'wide' ? 'Wide' : t.noseWidth === 'narrow' ? 'Narrow' : 'Straight', 2) ?? base.pick.nose;
   base.pick.mouth = id('mouth', t.lips_ === 'full' ? 'Full' : t.lips_ === 'thin' ? 'Thin' : t.mouthWidth === 'wide' ? 'Wide' : t.mouthWidth === 'petite' ? 'Petite' : 'Balanced', 2) ?? base.pick.mouth;
   base.pick.beard = t.beard === 'beard' ? id('beard', 'Short beard', 6) : t.beard === 'stubble' ? id('beard', 'Stubble', 3) : t.beard === 'moustache' ? id('beard', 'Moustache', 2) : null;
   // face sliders from the landmarks (sumanova-us-112; analyze keeps each within ±0.6)
-  base.tune = { ...zeroTune(), eyeSize: t.eyeSize, eyeGap: t.eyeGap, ...(t.sliders ?? {}) };
+  base.tune = { ...zeroTune(), eyeSize: t.eyeSize, eyeGap: t.eyeGap, ...(t.sliders ?? {}), ...(t.browSliders ?? {}) };
   base.expression = 'happy';
   base.pose = 'standing';
 

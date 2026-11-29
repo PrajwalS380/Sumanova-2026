@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { faceLayout, noseLayoutOf, MIN_EYE_NOSE, MIN_EYE_GAP, EYE_R, EYE_X, EYE_Y } from './faceLayout';
 import { EYE_SHAPES, HEADS, NOSES } from '../look/face';
 import { headFromParams } from '../sculptV2';
-import { DEFAULT_LOOK, TUNE_KEYS, TUNE_PLACEMENT, normalizeLook, zeroTune, type Tune } from '../look/config';
+import { DEFAULT_LOOK, TUNE_BROW, TUNE_KEYS, TUNE_PLACEMENT, normalizeLook, zeroTune, type Tune } from '../look/config';
 import { jobKey } from '../sculpt3d/jobs';
 import { headJob } from './lookParts';
 import { noseYFor } from '../sculpt3d/head';
@@ -56,7 +56,7 @@ describe('faceLayout', () => {
     };
     const k0 = key();
     for (const k of TUNE_KEYS) {
-      const render = (TUNE_PLACEMENT as readonly string[]).includes(k) && k !== 'noseHeight' && k !== 'noseSize';
+      const render = ([...TUNE_PLACEMENT, ...TUNE_BROW] as readonly string[]).includes(k) && k !== 'noseHeight' && k !== 'noseSize';
       expect([k, key(k) === k0]).toEqual([k, render]);
     }
   });
