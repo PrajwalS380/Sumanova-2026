@@ -1,27 +1,178 @@
-SUMANOVA — AVATAR USER STORY (prompt-style)
-PART 4 — NOSE & EARS
-Baseline: build-103
+SUMANOVA — AVATAR USER STORY (detailed prompt)
+PART 4 — NOSE & EARS (1/5)
+Baseline: code as of SUM-202601 @ 83b612d (us-111 … us-119 built; SCULPT_VERSION 112,
+snv-thumbs-v46)
+Build order (nose & ears): us-121 → us-122 → us-123 → us-124 → us-125.
+  Depends on (built):
+    - us-112: tune record — look/config.ts TUNE_KEYS (groups TUNE_SHAPE, TUNE_STRUCTURE,
+      TUNE_PLACEMENT, TUNE_BROW), SCULPT_TUNE_KEYS (keys that re-sculpt the head),
+      render/faceLayout.ts (noseHeight / noseSize → NoseLayout passed to the head job).
+      Nose POSITION and overall SIZE stay there; this story adds nose SHAPE keys.
+    - us-111: faceRelief keeps a keep-out around the nose root — the nose stays sculpted
+      in sculpt3d/head.ts (build()), not in faceRelief.
+    - us-113 / us-115: skin layers + makeup contour (nose sides) read the nose shape from
+      the helpers below instead of fixed offsets.
+  Provides for later stories:
+    - `noseAnchors(look, h)` (head-local points + normals): left/right nostril (outer ala,
+      inner rim), septum (under the tip), bridge top/middle — us-122 (nose jewellery, nath)
+      places studs/rings/chains on them; us-177 (glasses) rests nose pads on the bridge.
+    - profile-camera helper in the studio (step 4) — reused by us-123 (ears) and us-125.
+  Not here: nose jewellery (us-122), ears (us-123/us-124), turntable/side views polish
+  (us-125), nose position/size sliders (us-112, already built).
 
-sumanova-us-121 · NOSE/EARS 1/5 · Nose profile control
-STORY:  As a user, I want to shape my nose (bridge, hump, tip, nostrils) so it matches mine.
-PROMPT: Expose sliders mapped to NoseP: bridge height, bridge width, hump, tip size, tip lift,
-        tip droop, nostril width, nostril flare, length; sculpt3d/head.ts already reads these —
-        add bridge "dip" between the eyes and a columella edge. Show a profile camera while
-        editing the nose (stage: 'profile').
-ACCEPT: - Each slider changes the profile visibly; nose stays fused with no seam.
-WIN:    True 3D nose shaping — Bitmoji noses are a few drawn shapes.
+=========================================================================================
+sumanova-us-121 · Nose profile control — sculpt my exact nose
+=========================================================================================
 
-RULES (apply to this story):
+USER STORY
+  As a SUMANOVA user, I want to shape my avatar's nose — a higher or flatter bridge, a bump,
+  a rounded or pointed tip, a lifted or drooping tip, wider or narrower nostrils, more or
+  less flare, a slight bend — and see it from the side while I edit, so my nose is truly
+  mine from every angle, which Bitmoji's handful of drawn noses can't do.
+
+WHY (what the app has today)
+  - 100 nose variants (look/face.ts NOSES: 10 families × 10 steps) from NoseP
+    { tipW, tipS, bridge, bridgeW, nostril, up, len, hump?, droop?, flare? }; sculpt3d/head.ts
+    sculpts bridge cone, hump ellipsoid, tip bulb, columella, alae and carved nostrils.
+  - Per-avatar control is only position + size (us-112 noseHeight, noseSize). Every other
+    trait can only change by picking another variant.
+  - Missing traits entirely: bridge dip between the eyes (radix depth), tip definition
+    (bulbous ↔ defined/pointed), columella show (how much shows under the tip from the
+    side), alar crease depth, nostril shape (round ↔ teardrop), a slightly crooked nose.
+  - The studio camera stays frontal while editing the nose, so profile changes are hard to
+    see. Nose shading (NoseShade in render/Face.tsx) uses its own offsets.
+
+-----------------------------------------------------------------------------------------
+PROMPT (paste this to Claude)
+-----------------------------------------------------------------------------------------
+Implement sumanova-us-121 in the SUMANOVA repo (branch SUM-202601). Read CLAUDE.md first.
+Scope: look/config.ts (TUNE_NOSE group), look/face.ts (NoseP optional fields only — ids
+stable), sculpt3d/head.ts (nose builder), a new render/nose.ts (noseAnchors + shared nose
+maths), render/Face.tsx (NoseShade, nose jewellery placement via anchors),
+render/faceLayout.ts (guard rails only), editor/categories.ts + AvatarStudio.tsx (Nose
+panel + profile camera), selfie/analyze.ts + generate.ts, the harness, tests, i18n.
+
+1) NOSE SHAPE TUNE KEYS — look/config.ts
+   Add a group TUNE_NOSE (append to TUNE_KEYS; all −1 … 1, default 0) and add every key to
+   SCULPT_TUNE_KEYS (they re-sculpt the head job):
+     noseBridge     bridge height (flat ↔ high)        → NoseP.bridge
+     noseBridgeW    bridge width                       → bridgeW
+     noseRadix      depth of the dip between the eyes  (new)
+     noseHump       bump on the bridge                 → hump
+     noseLength     vertical length                    → len   (does not move the nose:
+                                                         noseHeight stays the anchor)
+     noseTipSize    tip size                           → tipS
+     noseTipWidth   tip width                          → tipW
+     noseTipShape   bulbous (−1) ↔ defined / pointed (+1)  (new)
+     noseTipLift    upturned ↔ drooping (combines up and droop)
+     noseColumella  columella show from the side        (new)
+     noseNostrilW   nostril / alar width               → nostril
+     noseFlare      nostril flare                      → flare
+     noseNostrilShape round (−1) ↔ teardrop (+1)        (new)
+     noseAlarCrease alar crease depth (where the wing meets the cheek)  (new)
+     noseBend       slight crooked / deviated nose, −1 left … +1 right, max ~4°  (new)
+   Zero = today's variant exactly (us-112's rule: all zero → pixel-identical).
+
+2) SCULPT — sculpt3d/head.ts (nose part of build())
+   - Map the tune offsets onto the NoseP values (clamped to each param's safe range) and
+     add the new traits: radix = an inset at the bridge top between the eyes; tipShape =
+     blend the tip ellipsoid toward a sharper lobe pair (defined) or a rounder single bulb
+     (bulbous); columella = lower/raise the columella ellipsoid relative to the alae;
+     nostrilShape = rotate/stretch the carved nostril ellipsoids; alarCrease = a small
+     subtract groove where each ala meets the cheek; bend = rotate the bridge+tip prims
+     about the radix.
+   - Keep the field Lipschitz-safe (no holes; extend watertight.test.ts with extremes).
+   - Nose stays clear of the mouth / eyes: faceLayout guard rails (MIN_EYE_NOSE,
+     MIN_NOSE_MOUTH) also consider noseLength and noseTipLift extremes.
+
+3) ONE SOURCE OF NOSE MATHS — new render/nose.ts
+   - `noseShape(look, h)` returns the final NoseP + layout; used by head.ts (through the
+     head job), NoseShade, Jewelry nose placement, makeup contour/highlight (us-115) and
+     skin layers that touch the nose.
+   - `noseAnchors(look, h)` returns head-local points + normals: alaL/alaR (outer wing
+     surface for studs), rimL/rimR (nostril rim for rings), septum (under the tip),
+     bridgeTop/bridgeMid (glasses pads, bridge piercings). Today's Jewelry nose placement
+     switches to these anchors now (so existing nose piercings follow custom shapes);
+     us-122 adds the new jewellery.
+   - NoseShade (soft shadow under the tip, creases beside the wings) follows the anchors
+     and the alar crease depth.
+
+4) STUDIO — Nose category
+   - Variant grid (unchanged ids) + existing Height / Size (us-112) + groups: Bridge
+     (height, width, dip, bump, bend), Tip (size, width, shape, lift, columella), Nostrils
+     (width, flare, shape, crease), Length.
+   - Profile camera: while a depth/profile slider is dragged (bridge, dip, bump, tip lift,
+     columella, tip shape, length) the stage eases to a 3/4 → profile view, then back
+     (reuse us-112's depth-slider camera behaviour; add a "Side view" toggle button that
+     holds the profile). Export it as a reusable studio helper for us-123 / us-125.
+   - One undo step per drag (us-112 pattern); double-tap reset; "Reset nose".
+   - Labels translated (en, hi, kn, ta, te) via tools/i18n TSV + build.
+
+5) SELFIE — selfie/analyze.ts + generate.ts
+   - From frontal landmarks (nose tip, alae, bridge points, subnasal — the sample already
+     uses noseTip: 1, subnasal: 2) estimate nostril width, tip width and nose length →
+     noseNostrilW, noseTipWidth, noseLength (clamped ±0.6). Profile traits (bump, bridge
+     height) can't be measured from a front photo — leave them 0 and say so in a code
+     comment. On-device only.
+
+6) HARNESS — e2e/avatar-harness/main.tsx
+   - Reuse &tune (us-112), &turns, &cam, &skin …; nothing new needed except, if missing,
+     a profile preset (&turns=1.57 already works).
+   - Review sheets: (a) 10 nose families front + profile; (b) each new key at −1 / 0 / +1
+     front and profile; (c) 6 combined "real nose" examples (e.g. Roman, button, broad flat,
+     aquiline, upturned petite, crooked); (d) existing nose piercings on 4 custom shapes.
+
+7) CACHES
+   - Head job output changes → bump SCULPT_VERSION by one from its CURRENT value (was 112
+     when written). Never reuse a number.
+   - Nose thumbnails: grid thumbnails use the neutral mannequin (unchanged); only bump the
+     snv-thumbs-vN store (was v46) if existing thumbnails change. Starter pictures must stay
+     pixel-identical (zero tune).
+
+-----------------------------------------------------------------------------------------
+ACCEPTANCE CRITERIA (attach sheets)
+-----------------------------------------------------------------------------------------
+ A1 Zero tune = pixel-identical noses for old looks and the 12 starters.
+ A2 Every key changes the nose clearly at ±1 (front or profile as appropriate); no holes,
+    no seams, no nostril artefacts; watertight test passes at extremes.
+ A3 Guard rails: at any combination the nose never touches the eyes, lips or teeth.
+ A4 Existing nose piercings (100 designs) still sit on the skin for custom shapes (via
+    noseAnchors); glasses (10 frames) don't clip into a high bridge.
+ A5 Profile camera eases in/out during profile sliders; "Side view" holds it; undo is one
+    step per drag.
+ A6 Selfie fills width/tip/length (clamped) and leaves profile traits at 0.
+ A7 Re-sculpt after a slider release ≤ 400 ms on a mid-range phone (same as us-112).
+ A8 Quality gates: npm run typecheck, npm test, npm run build green; text translated.
+
+-----------------------------------------------------------------------------------------
+TESTS TO ADD
+-----------------------------------------------------------------------------------------
+ - look/config: TUNE_NOSE keys present, in SCULPT_TUNE_KEYS, clamp, default 0.
+ - render/nose: zero tune → NoseP equals the variant (and noseAnchors equal today's
+   Jewelry nose positions within 1e-4); anchors lie on the sculpted surface (field ≈ 0
+   within 0.002) for random tunes.
+ - watertight: nose extremes (all +1, all −1, bend ±1).
+ - head job key changes for every nose key.
+
+-----------------------------------------------------------------------------------------
+OUT OF SCOPE (other stories)
+-----------------------------------------------------------------------------------------
+ - Nose jewellery designs, nath with chain (us-122); ears (us-123, us-124); turntable and
+   3/4 thumbnails (us-125); glasses fit polish (us-177); nose position/size (us-112).
+
+-----------------------------------------------------------------------------------------
+RULES
+-----------------------------------------------------------------------------------------
  - Original only: no Snapchat/Bitmoji assets, names, layouts, logos or yellow; no brands.
- - ₹0: free / open-source only; everything procedural or made in-house; no paid assets.
- - Smooth on a mid-range Android phone: geometry built in the worker (sculpt3d/async.ts),
-   cached; keep per-avatar triangles within the agreed budget; reduce-motion and data saver
-   respected; ≤ 8 canvases per harness page.
- - Saved avatars must keep working: never shift variant ids; extend normalizeLook() for any
-   new field; old looks get sensible defaults.
- - Bump SCULPT_VERSION (sculpt3d/jobs.ts) when a builder output changes and snv-thumbs-vN
-   (editor/thumbs.tsx) when the rendered look changes; re-render starter pictures
-   (e2e/preset-images.e2e.cjs); re-run the duplicate checker (?dupes=<slot>) for new catalogues.
+ - ₹0: procedural, on-device; no paid services.
+ - Neutral wording for every nose shape (no "good/bad" noses).
+ - Smooth on a mid-range Android phone; geometry in the worker; ≤ 8 canvases per harness
+   page.
+ - Never shift nose ids; old looks must keep working.
  - Verify visually in the harness (npx vite --config vite.avatar-test.config.ts, port 5199)
-   with before/after screenshots; npm run typecheck, npm test, npm run build stay green.
- - New UI text → tools/i18n TSV line + rebuild (en/hi/kn/ta/te).
+   before claiming done; restart the harness if a change doesn't show.
+ - Commit as PrajwalS380 <181549311+PrajwalS380@users.noreply.github.com> on SUM-202601,
+   with the story id `sumanova-us-121` in the message, no model names; `[skip ci]` for
+   in-progress pushes, the final story commit must change a non-docs file (CLAUDE.md);
+   after pushing, share the Android SUMANOVA.apk and iPhone SUMANOVA-unsigned.ipa links
+   from the new build-N release.
